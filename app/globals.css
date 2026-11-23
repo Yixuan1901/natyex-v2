@@ -1,11 +1,11 @@
-@import "tailwindcss";
-
 :root {
   --background: #f7f6f0;
   --foreground: #34433e;
   --primary: #718b83;
   --muted-blue: #91a9b5;
   --surface: #ffffff;
+  --border: #e6e7df;
+  --muted: #78847e;
 }
 
 * {
@@ -17,4 +17,158 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.dashboard,
+.settings-page {
+  width: min(1100px, 92%);
+  margin: 0 auto;
+  padding: 32px 0 60px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: var(--primary);
+}
+
+.topbar nav a,
+.back-link {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.welcome {
+  padding: 65px 0 38px;
+}
+
+.eyebrow {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.welcome h1,
+.settings-page h1 {
+  font-size: clamp(30px, 5vw, 44px);
+  margin: 12px 0;
+}
+
+.welcome > p:last-child,
+.settings-intro {
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.module-card,
+.settings-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.module-card {
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.module-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px #34433e12;
+}
+
+.module-icon {
+  font-size: 28px;
+}
+
+.module-card h2,
+.settings-card h2 {
+  font-size: 18px;
+  margin: 18px 0 8px;
+}
+
+.module-card p,
+.settings-card p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.card-arrow {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+footer {
+  margin-top: 55px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-page {
+  max-width: 760px;
+}
+
+.settings-page h1 {
+  margin-top: 30px;
+}
+
+.settings-intro {
+  margin-bottom: 32px;
+}
+
+.settings-card {
+  margin-bottom: 16px;
+}
+
+.settings-card h2 {
+  margin-top: 0;
+}
+
+.coming-soon {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--primary);
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .module-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .module-card {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 450px) {
+  .module-grid {
+    grid-template-columns: 1fr;
+  }
 }
