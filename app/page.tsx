@@ -1,3 +1,7 @@
+import { redirect } from "next/navigation";
+import { createClient } from "../lib/supabase/server";
+import { signOut } from "./actions";
+
 const modules = [
   { name: "Personal & Home", description: "Manage your personal life and household", icon: "🏡", href: "/personal" },
   { name: "Finance", description: "Shared finances and financial records", icon: "💰", href: "/finance" },
@@ -7,20 +11,28 @@ const modules = [
   { name: "Work Management", description: "Manage projects, teams and work", icon: "💼", href: "/work" },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
   return (
     <main className="dashboard">
       <header className="topbar">
         <a className="brand" href="/">NATYEX</a>
-        <nav>
+        <nav style={{ display: "flex", gap: 20, alignItems: "center" }}>
           <a href="/settings">Settings</a>
+          <form action={signOut}>
+            <button type="submit">Sign Out</button>
+          </form>
         </nav>
       </header>
 
       <section className="welcome">
         <p className="eyebrow">YOUR PERSONAL SPACE</p>
         <h1>Welcome to NATYEX</h1>
-        <p>One place to organise your life, home and work.</p>
+        <p>{user.email}</p>
       </section>
 
       <section className="module-grid">
