@@ -144,6 +144,26 @@ const fieldDefinitions: Record<TabId, Field[]> = {
       placeholder: "Enter Hot Wheels model name",
     },
     {
+      name: "item_purpose",
+      label: "Purpose",
+      type: "select",
+      required: true,
+      options: [
+        { value: "own_collection", label: "Own Collection" },
+        { value: "for_resale", label: "For Resale" },
+      ],
+    },
+    {
+      name: "status",
+      label: "Status",
+      type: "select",
+      required: true,
+      options: [
+        { value: "owned", label: "Owned" },
+        { value: "sold", label: "Sold" },
+      ],
+    },
+    {
       name: "buy_from",
       label: "Buy From",
       type: "select",
@@ -196,6 +216,14 @@ const fieldDefinitions: Record<TabId, Field[]> = {
       min: 0,
       step: "0.01",
     },
+    { name: "selling_date", label: "Selling Date", type: "date" },
+    {
+      name: "selling_price",
+      label: "Selling Price (RM)",
+      type: "number",
+      min: 0,
+      step: "0.01",
+    },
     { name: "notes", label: "Notes", type: "textarea" },
   ],
   purchases: [
@@ -230,7 +258,12 @@ const fieldDefinitions: Record<TabId, Field[]> = {
     { name: "notes", label: "Notes", type: "textarea" },
   ],
   wishlist: [
-    { name: "model_id", label: "Model", type: "select", required: true },
+    {
+      name: "model_name",
+      label: "Model",
+      required: true,
+      placeholder: "Enter Hot Wheels model name",
+    },
     {
       name: "status",
       label: "Status",
@@ -274,9 +307,17 @@ function getDefaultValues(tab: TabId): Record<string, string> {
   fieldDefinitions[tab].forEach((field) => {
     if (field.name === "condition") values[field.name] = "very_good";
     else if (field.name === "packaging_status") values[field.name] = "carded";
-    else if (field.name === "status") values[field.name] = "want";
-    else if (field.name === "quantity") values[field.name] = "1";
-    else if (field.name === "unit_price" || field.name === "total_amount") {
+    else if (field.name === "status") {
+      values[field.name] =
+        tab === "collection" ? "owned" : "want";
+    } else if (field.name === "item_purpose") {
+      values[field.name] = "own_collection";
+    } else if (field.name === "quantity") {
+      values[field.name] = "1";
+    } else if (
+      field.name === "unit_price" ||
+      field.name === "total_amount"
+    ) {
       values[field.name] = "0";
     } else {
       values[field.name] = "";
@@ -400,10 +441,12 @@ export default function HotWheelsPage() {
   const seriesName = (id: string) =>
     data.series.find((series) => series.id === id)?.series_name || "—";
 
-  const totalValue = data.collection.reduce(
-    (sum, item) => sum + Number(item.estimated_value || 0),
-    0
-  );
+  const totalValue = data.collection
+    .filter((item) => item.status !== "sold")
+    .reduce(
+      (sum, item) => sum + Number(item.estimated_value || 0),
+      0
+    );
 
   const totalSpent = data.purchases.reduce(
     (sum, item) => sum + Number(item.total_amount || 0),
@@ -445,7 +488,10 @@ export default function HotWheelsPage() {
     const values = getDefaultValues(activeTab);
 
     fieldDefinitions[activeTab].forEach((field) => {
-      if (activeTab === "collection" && field.name === "model_name") {
+      if (
+        (activeTab === "collection" || activeTab === "wishlist") &&
+        field.name === "model_name"
+      ) {
         values[field.name] = modelName(row.model_id);
         return;
       }
@@ -475,7 +521,10 @@ export default function HotWheelsPage() {
     };
 
     fieldDefinitions[activeTab].forEach((field) => {
-      if (activeTab === "collection" && field.name === "model_name") {
+      if (
+        (activeTab === "collection" || activeTab === "wishlist") &&
+        field.name === "model_name"
+      ) {
         return;
       }
 
@@ -492,7 +541,8 @@ export default function HotWheelsPage() {
         field.name === "estimated_value" ||
         field.name === "unit_price" ||
         field.name === "total_amount" ||
-        field.name === "target_price"
+        field.name === "target_price" ||
+        field.name === "selling_price"
       ) {
         payload[field.name] = rawValue === "" ? null : Number(rawValue);
       } else {
@@ -522,7 +572,51 @@ export default function HotWheelsPage() {
       payload.status = "want";
     }
 
+    if (
+      activeTab === "collection" &&
+      formValues.status !== "sold"
+    ) {
+      payload.selling_date = null;
+      payload.selling_price = null;
+    }
+
     return payload;
+  }
+
+  async function findOrCreateModel(modelNameInput: string) {
+    const enteredModelName = modelNameInput.trim();
+
+    if (!enteredModelName) {
+      throw new Error("Please enter a Model Name.");
+    }
+
+    const matchedModel = data.models.find(
+      (model) =>
+        String(model.model_name || "").trim().toLowerCase() ===
+        enteredModelName.toLowerCase()
+    );
+
+    if (matchedModel) return matchedModel;
+
+    const supabase = createClient();
+
+    const { data: newModel, error: modelError } = await supabase
+      .from("hot_wheels_models")
+      .insert({
+        household_id: householdId,
+        model_name: enteredModelName,
+      })
+      .select("*")
+      .single();
+
+    if (modelError) throw modelError;
+
+    setData((previous) => ({
+      ...previous,
+      models: [newModel, ...previous.models],
+    }));
+
+    return newModel;
   }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
@@ -534,10 +628,10 @@ export default function HotWheelsPage() {
     }
 
     if (
-      (activeTab === "purchases" || activeTab === "wishlist") &&
-      data.models.length === 0
+      (activeTab === "collection" || activeTab === "wishlist") &&
+      !formValues.model_name?.trim()
     ) {
-      setError("Please add a Model first before creating this record.");
+      setError("Please enter a Model Name.");
       return;
     }
 
@@ -552,11 +646,6 @@ export default function HotWheelsPage() {
       }
     }
 
-    if (activeTab === "collection" && !formValues.model_name?.trim()) {
-      setError("Please enter a Model Name.");
-      return;
-    }
-
     if (activeTab === "collection" && !formValues.buy_from) {
       setError("Please select where you bought this model.");
       return;
@@ -568,6 +657,15 @@ export default function HotWheelsPage() {
         formValues.purchase_price === undefined)
     ) {
       setError("Purchase Price is required.");
+      return;
+    }
+
+    if (
+      activeTab === "collection" &&
+      formValues.status === "sold" &&
+      (!formValues.selling_date || formValues.selling_price === "")
+    ) {
+      setError("Selling Date and Selling Price are required for sold items.");
       return;
     }
 
@@ -587,6 +685,7 @@ export default function HotWheelsPage() {
       "unit_price",
       "total_amount",
       "target_price",
+      "selling_price",
     ];
 
     for (const field of nonNegativeFields) {
@@ -601,41 +700,14 @@ export default function HotWheelsPage() {
       setError("");
       setNotice("");
 
-      const supabase = createClient();
-
-      if (activeTab === "collection") {
-        const enteredModelName = formValues.model_name.trim();
-
-        let matchedModel = data.models.find(
-          (model) =>
-            String(model.model_name || "").trim().toLowerCase() ===
-            enteredModelName.toLowerCase()
-        );
-
-        if (!matchedModel) {
-          const { data: newModel, error: modelError } = await supabase
-            .from("hot_wheels_models")
-            .insert({
-              household_id: householdId,
-              model_name: enteredModelName,
-            })
-            .select("*")
-            .single();
-
-          if (modelError) throw modelError;
-
-          matchedModel = newModel;
-
-          setData((previous) => ({
-            ...previous,
-            models: [newModel, ...previous.models],
-          }));
-        }
-
+      if (activeTab === "collection" || activeTab === "wishlist") {
+        const matchedModel = await findOrCreateModel(formValues.model_name);
         payload.model_id = matchedModel.id;
       }
 
       let result;
+
+      const supabase = createClient();
 
       if (editingId) {
         const updatePayload = { ...payload };
@@ -845,13 +917,38 @@ export default function HotWheelsPage() {
       ];
     } else if (activeTab === "collection") {
       title = modelName(row.model_id);
+
+      const profitLoss =
+        row.status === "sold" &&
+        row.selling_price !== null &&
+        row.selling_price !== undefined
+          ? Number(row.selling_price) - Number(row.purchase_price || 0)
+          : null;
+
       details = [
+        `Purpose: ${
+          row.item_purpose === "for_resale"
+            ? "For Resale"
+            : "Own Collection"
+        }`,
+        `Status: ${row.status === "sold" ? "Sold" : "Owned"}`,
         `Buy From: ${row.buy_from || "—"}`,
         `Condition: ${row.condition || "—"}`,
         `Packaging: ${row.packaging_status || "—"}`,
         `Purchase Date: ${row.purchase_date || "—"}`,
         `Purchase Price: ${money(row.purchase_price)}`,
         `Estimated Value: ${money(row.estimated_value)}`,
+        ...(row.status === "sold"
+          ? [
+              `Selling Date: ${row.selling_date || "—"}`,
+              `Selling Price: ${money(row.selling_price)}`,
+              `Profit / Loss: ${
+                profitLoss !== null
+                  ? `${profitLoss >= 0 ? "+" : ""}${money(profitLoss)}`
+                  : "—"
+              }`,
+            ]
+          : []),
       ];
     } else if (activeTab === "purchases") {
       title = modelName(row.model_id);
@@ -978,7 +1075,7 @@ export default function HotWheelsPage() {
             >
               <div>
                 <p className="eyebrow">COLLECTED</p>
-                <h2>{data.collection.length}</h2>
+                <h2>{data.collection.filter((item) => item.status !== "sold").length}</h2>
               </div>
 
               <div>
@@ -1111,10 +1208,17 @@ export default function HotWheelsPage() {
                       }`}
                 </h2>
 
-                {activeTab === "collection" && (
+                {(activeTab === "collection" || activeTab === "wishlist") && (
                   <p style={{ color: "#82776c", fontSize: 13 }}>
                     Enter the model name directly. If it does not exist in
                     Models yet, it will be created automatically when you save.
+                  </p>
+                )}
+
+                {activeTab === "collection" && (
+                  <p style={{ color: "#82776c", fontSize: 13 }}>
+                    For sold items, select Sold and enter the Selling Date and
+                    Selling Price to calculate your Profit / Loss.
                   </p>
                 )}
 
