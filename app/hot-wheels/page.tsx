@@ -5,13 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
 
 type Row = Record<string, any>;
-
-type TabId =
-  | "collection"
-  | "models"
-  | "series"
-  | "wishlist"
-  | "purchases";
+type TabId = "collection" | "wishlist" | "purchases";
 
 type Field = {
   name: string;
@@ -26,26 +20,16 @@ type Field = {
 
 const sections: { id: TabId; label: string; icon: string }[] = [
   { id: "collection", label: "My Collection", icon: "🏎️" },
-  { id: "models", label: "Models", icon: "🚗" },
-  { id: "series", label: "Series", icon: "🏁" },
   { id: "wishlist", label: "Wishlist", icon: "⭐" },
   { id: "purchases", label: "Purchases", icon: "🛍️" },
 ];
 
-const tableNames: Record<TabId, string> = {
+const tableNames = {
   collection: "hot_wheels_collection_items",
   models: "hot_wheels_models",
   series: "hot_wheels_series",
   wishlist: "hot_wheels_wishlist",
   purchases: "hot_wheels_purchases",
-};
-
-const emptyData: Record<TabId, Row[]> = {
-  collection: [],
-  models: [],
-  series: [],
-  wishlist: [],
-  purchases: [],
 };
 
 const inputStyle: React.CSSProperties = {
@@ -91,51 +75,6 @@ const secondaryButton: React.CSSProperties = {
 };
 
 const fieldDefinitions: Record<TabId, Field[]> = {
-  models: [
-    {
-      name: "model_name",
-      label: "Model Name",
-      required: true,
-      placeholder: "e.g. Porsche 911 Carrera",
-    },
-    {
-      name: "toy_number",
-      label: "Toy Number",
-      placeholder: "e.g. 125/250",
-    },
-    {
-      name: "model_year",
-      label: "Model Year",
-      type: "number",
-      min: 1950,
-      placeholder: "e.g. 2026",
-    },
-    { name: "scale", label: "Scale", placeholder: "e.g. 1:64" },
-    { name: "color", label: "Color", placeholder: "e.g. Red" },
-    {
-      name: "variation",
-      label: "Variation",
-      placeholder: "e.g. Regular, Treasure Hunt",
-    },
-    { name: "series_id", label: "Series", type: "select" },
-    { name: "notes", label: "Notes", type: "textarea" },
-  ],
-  series: [
-    {
-      name: "series_name",
-      label: "Series Name",
-      required: true,
-      placeholder: "e.g. HW Exotics",
-    },
-    {
-      name: "series_year",
-      label: "Series Year",
-      type: "number",
-      min: 1950,
-      placeholder: "e.g. 2026",
-    },
-    { name: "description", label: "Description", type: "textarea" },
-  ],
   collection: [
     {
       name: "model_name",
@@ -143,6 +82,7 @@ const fieldDefinitions: Record<TabId, Field[]> = {
       required: true,
       placeholder: "Enter Hot Wheels model name",
     },
+    { name: "series_id", label: "Series", type: "select" },
     {
       name: "item_purpose",
       label: "Purpose",
@@ -226,37 +166,6 @@ const fieldDefinitions: Record<TabId, Field[]> = {
     },
     { name: "notes", label: "Notes", type: "textarea" },
   ],
-  purchases: [
-    { name: "model_id", label: "Model", type: "select", required: true },
-    { name: "purchase_date", label: "Purchase Date", type: "date" },
-    {
-      name: "quantity",
-      label: "Quantity",
-      type: "number",
-      min: 1,
-      step: "1",
-    },
-    {
-      name: "unit_price",
-      label: "Unit Price (RM)",
-      type: "number",
-      min: 0,
-      step: "0.01",
-    },
-    {
-      name: "total_amount",
-      label: "Total Amount (RM)",
-      type: "number",
-      min: 0,
-      step: "0.01",
-    },
-    {
-      name: "seller",
-      label: "Seller",
-      placeholder: "e.g. Toy shop, online seller",
-    },
-    { name: "notes", label: "Notes", type: "textarea" },
-  ],
   wishlist: [
     {
       name: "model_name",
@@ -295,6 +204,33 @@ const fieldDefinitions: Record<TabId, Field[]> = {
     },
     { name: "notes", label: "Notes", type: "textarea" },
   ],
+  purchases: [
+    { name: "model_id", label: "Model", type: "select", required: true },
+    { name: "purchase_date", label: "Purchase Date", type: "date" },
+    {
+      name: "quantity",
+      label: "Quantity",
+      type: "number",
+      min: 1,
+      step: "1",
+    },
+    {
+      name: "unit_price",
+      label: "Unit Price (RM)",
+      type: "number",
+      min: 0,
+      step: "0.01",
+    },
+    {
+      name: "total_amount",
+      label: "Total Amount (RM)",
+      type: "number",
+      min: 0,
+      step: "0.01",
+    },
+    { name: "seller", label: "Seller", placeholder: "e.g. Toy shop, online seller" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
 };
 
 function money(value: unknown) {
@@ -308,16 +244,12 @@ function getDefaultValues(tab: TabId): Record<string, string> {
     if (field.name === "condition") values[field.name] = "very_good";
     else if (field.name === "packaging_status") values[field.name] = "carded";
     else if (field.name === "status") {
-      values[field.name] =
-        tab === "collection" ? "owned" : "want";
+      values[field.name] = tab === "collection" ? "owned" : "want";
     } else if (field.name === "item_purpose") {
       values[field.name] = "own_collection";
     } else if (field.name === "quantity") {
       values[field.name] = "1";
-    } else if (
-      field.name === "unit_price" ||
-      field.name === "total_amount"
-    ) {
+    } else if (field.name === "unit_price" || field.name === "total_amount") {
       values[field.name] = "0";
     } else {
       values[field.name] = "";
@@ -329,7 +261,13 @@ function getDefaultValues(tab: TabId): Record<string, string> {
 
 export default function HotWheelsPage() {
   const [activeTab, setActiveTab] = useState<TabId>("collection");
-  const [data, setData] = useState<Record<TabId, Row[]>>(emptyData);
+  const [data, setData] = useState<Record<string, Row[]>>({
+    collection: [],
+    models: [],
+    series: [],
+    wishlist: [],
+    purchases: [],
+  });
   const [householdId, setHouseholdId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -340,11 +278,14 @@ export default function HotWheelsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [purchaseModelFilter, setPurchaseModelFilter] = useState("");
+  const [purchaseSeriesFilter, setPurchaseSeriesFilter] = useState("");
+  const [purchaseSellerFilter, setPurchaseSellerFilter] = useState("");
+  const [purchaseSort, setPurchaseSort] = useState("date_desc");
+
   async function loadData() {
     const supabase = createClient();
-
-    const { data: authData, error: authError } =
-      await supabase.auth.getUser();
+    const { data: authData, error: authError } = await supabase.auth.getUser();
 
     if (authError || !authData.user) {
       window.location.href = "/login";
@@ -360,7 +301,6 @@ export default function HotWheelsPage() {
       .maybeSingle();
 
     if (membershipError) throw membershipError;
-
     if (!membership?.household_id) {
       throw new Error("No active household found for your account.");
     }
@@ -368,23 +308,22 @@ export default function HotWheelsPage() {
     const id = membership.household_id;
     setHouseholdId(id);
 
-    const tabs = Object.keys(tableNames) as TabId[];
+    const tables = Object.entries(tableNames);
 
     const results = await Promise.all(
-      tabs.map(async (tab) => {
+      tables.map(async ([key, table]) => {
         const { data: rows, error: queryError } = await supabase
-          .from(tableNames[tab])
+          .from(table)
           .select("*")
           .eq("household_id", id)
           .order("created_at", { ascending: false });
 
         if (queryError) throw queryError;
-
-        return [tab, rows || []] as const;
+        return [key, rows || []] as const;
       })
     );
 
-    setData(Object.fromEntries(results) as Record<TabId, Row[]>);
+    setData(Object.fromEntries(results));
   }
 
   useEffect(() => {
@@ -397,11 +336,7 @@ export default function HotWheelsPage() {
         await loadData();
       } catch (err) {
         if (mounted) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load Hot Wheels data."
-          );
+          setError(err instanceof Error ? err.message : "Unable to load Hot Wheels data.");
         }
       } finally {
         if (mounted) setLoading(false);
@@ -409,7 +344,6 @@ export default function HotWheelsPage() {
     }
 
     initialise();
-
     return () => {
       mounted = false;
     };
@@ -420,10 +354,7 @@ export default function HotWheelsPage() {
     const requestedTab = params.get("tab");
     const create = params.get("create");
 
-    if (
-      requestedTab &&
-      sections.some((section) => section.id === requestedTab)
-    ) {
+    if (requestedTab && sections.some((section) => section.id === requestedTab)) {
       const tab = requestedTab as TabId;
       setActiveTab(tab);
 
@@ -443,25 +374,74 @@ export default function HotWheelsPage() {
 
   const totalValue = data.collection
     .filter((item) => item.status !== "sold")
-    .reduce(
-      (sum, item) => sum + Number(item.estimated_value || 0),
-      0
-    );
+    .reduce((sum, item) => sum + Number(item.estimated_value || 0), 0);
 
+  // Purchases is the spending ledger. Collection purchase prices are used
+  // for individual item profit/loss and are not added again here.
   const totalSpent = data.purchases.reduce(
     (sum, item) => sum + Number(item.total_amount || 0),
     0
   );
 
+  const purchaseSellers = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          data.purchases
+            .map((item) => String(item.seller || "").trim())
+            .filter(Boolean)
+        )
+      ).sort(),
+    [data.purchases]
+  );
+
   const visibleRows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const rows = data[activeTab];
+    let rows = [...(data[activeTab] || [])];
+
+    if (activeTab === "purchases") {
+      if (purchaseModelFilter) {
+        rows = rows.filter((row) => row.model_id === purchaseModelFilter);
+      }
+
+      if (purchaseSeriesFilter) {
+        rows = rows.filter((row) => {
+          const model = data.models.find((item) => item.id === row.model_id);
+          return model?.series_id === purchaseSeriesFilter;
+        });
+      }
+
+      if (purchaseSellerFilter) {
+        rows = rows.filter((row) => row.seller === purchaseSellerFilter);
+      }
+
+      rows.sort((a, b) => {
+        if (purchaseSort === "date_asc") {
+          return String(a.purchase_date || "").localeCompare(String(b.purchase_date || ""));
+        }
+        if (purchaseSort === "unit_high") {
+          return Number(b.unit_price || 0) - Number(a.unit_price || 0);
+        }
+        if (purchaseSort === "unit_low") {
+          return Number(a.unit_price || 0) - Number(b.unit_price || 0);
+        }
+        if (purchaseSort === "total_high") {
+          return Number(b.total_amount || 0) - Number(a.total_amount || 0);
+        }
+        if (purchaseSort === "total_low") {
+          return Number(a.total_amount || 0) - Number(b.total_amount || 0);
+        }
+        return String(b.purchase_date || "").localeCompare(String(a.purchase_date || ""));
+      });
+    }
 
     if (!term) return rows;
 
     return rows.filter((row) => {
       const relatedModel = row.model_id ? modelName(row.model_id) : "";
-      const relatedSeries = row.series_id ? seriesName(row.series_id) : "";
+      const relatedSeries = row.model_id
+        ? seriesName(data.models.find((item) => item.id === row.model_id)?.series_id)
+        : "";
 
       const searchable = [
         ...Object.values(row),
@@ -474,7 +454,15 @@ export default function HotWheelsPage() {
 
       return searchable.includes(term);
     });
-  }, [data, activeTab, search]);
+  }, [
+    data,
+    activeTab,
+    search,
+    purchaseModelFilter,
+    purchaseSeriesFilter,
+    purchaseSellerFilter,
+    purchaseSort,
+  ]);
 
   function openAddForm() {
     setError("");
@@ -496,9 +484,14 @@ export default function HotWheelsPage() {
         return;
       }
 
+      if (activeTab === "collection" && field.name === "series_id") {
+        const model = data.models.find((item) => item.id === row.model_id);
+        values[field.name] = model?.series_id || "";
+        return;
+      }
+
       const value = row[field.name];
-      values[field.name] =
-        value === null || value === undefined ? "" : String(value);
+      values[field.name] = value === null || value === undefined ? "" : String(value);
     });
 
     setError("");
@@ -516,38 +509,37 @@ export default function HotWheelsPage() {
   }
 
   function buildPayload() {
-    const payload: Record<string, any> = {
-      household_id: householdId,
-    };
+    const payload: Record<string, any> = { household_id: householdId };
 
     fieldDefinitions[activeTab].forEach((field) => {
       if (
         (activeTab === "collection" || activeTab === "wishlist") &&
         field.name === "model_name"
-      ) {
-        return;
-      }
+      ) return;
+
+      if (activeTab === "collection" && field.name === "series_id") return;
 
       const rawValue = formValues[field.name] ?? "";
 
       if (
+        field.name === "quantity" ||
         field.name === "model_year" ||
-        field.name === "series_year" ||
-        field.name === "quantity"
+        field.name === "series_year"
       ) {
         payload[field.name] = rawValue === "" ? null : Number(rawValue);
       } else if (
-        field.name === "purchase_price" ||
-        field.name === "estimated_value" ||
-        field.name === "unit_price" ||
-        field.name === "total_amount" ||
-        field.name === "target_price" ||
-        field.name === "selling_price"
+        [
+          "purchase_price",
+          "estimated_value",
+          "unit_price",
+          "total_amount",
+          "target_price",
+          "selling_price",
+        ].includes(field.name)
       ) {
         payload[field.name] = rawValue === "" ? null : Number(rawValue);
       } else {
-        payload[field.name] =
-          rawValue.trim() === "" ? null : rawValue.trim();
+        payload[field.name] = rawValue.trim() === "" ? null : rawValue.trim();
       }
     });
 
@@ -572,10 +564,7 @@ export default function HotWheelsPage() {
       payload.status = "want";
     }
 
-    if (
-      activeTab === "collection" &&
-      formValues.status !== "sold"
-    ) {
+    if (activeTab === "collection" && formValues.status !== "sold") {
       payload.selling_date = null;
       payload.selling_price = null;
     }
@@ -583,12 +572,11 @@ export default function HotWheelsPage() {
     return payload;
   }
 
-  async function findOrCreateModel(modelNameInput: string) {
+  async function findOrCreateModel(modelNameInput: string, seriesId: string) {
     const enteredModelName = modelNameInput.trim();
+    if (!enteredModelName) throw new Error("Please enter a Model Name.");
 
-    if (!enteredModelName) {
-      throw new Error("Please enter a Model Name.");
-    }
+    const supabase = createClient();
 
     const matchedModel = data.models.find(
       (model) =>
@@ -596,15 +584,37 @@ export default function HotWheelsPage() {
         enteredModelName.toLowerCase()
     );
 
-    if (matchedModel) return matchedModel;
+    if (matchedModel) {
+      if (seriesId && matchedModel.series_id !== seriesId) {
+        const { data: updatedModel, error: updateError } = await supabase
+          .from("hot_wheels_models")
+          .update({ series_id: seriesId, updated_at: new Date().toISOString() })
+          .eq("id", matchedModel.id)
+          .eq("household_id", householdId)
+          .select("*")
+          .single();
 
-    const supabase = createClient();
+        if (updateError) throw updateError;
+
+        setData((previous) => ({
+          ...previous,
+          models: previous.models.map((item) =>
+            item.id === matchedModel.id ? updatedModel : item
+          ),
+        }));
+
+        return updatedModel;
+      }
+
+      return matchedModel;
+    }
 
     const { data: newModel, error: modelError } = await supabase
       .from("hot_wheels_models")
       .insert({
         household_id: householdId,
         model_name: enteredModelName,
+        series_id: seriesId || null,
       })
       .select("*")
       .single();
@@ -635,17 +645,6 @@ export default function HotWheelsPage() {
       return;
     }
 
-    if (activeTab === "models" && formValues.series_id) {
-      const seriesExists = data.series.some(
-        (item) => item.id === formValues.series_id
-      );
-
-      if (!seriesExists) {
-        setError("Please select a valid Series.");
-        return;
-      }
-    }
-
     if (activeTab === "collection" && !formValues.buy_from) {
       setError("Please select where you bought this model.");
       return;
@@ -653,8 +652,7 @@ export default function HotWheelsPage() {
 
     if (
       activeTab === "collection" &&
-      (formValues.purchase_price === "" ||
-        formValues.purchase_price === undefined)
+      (formValues.purchase_price === "" || formValues.purchase_price === undefined)
     ) {
       setError("Purchase Price is required.");
       return;
@@ -671,10 +669,7 @@ export default function HotWheelsPage() {
 
     const payload = buildPayload();
 
-    if (
-      activeTab === "purchases" &&
-      (!payload.quantity || payload.quantity <= 0)
-    ) {
+    if (activeTab === "purchases" && (!payload.quantity || payload.quantity <= 0)) {
       setError("Quantity must be greater than zero.");
       return;
     }
@@ -701,13 +696,15 @@ export default function HotWheelsPage() {
       setNotice("");
 
       if (activeTab === "collection" || activeTab === "wishlist") {
-        const matchedModel = await findOrCreateModel(formValues.model_name);
+        const matchedModel = await findOrCreateModel(
+          formValues.model_name,
+          activeTab === "collection" ? formValues.series_id || "" : ""
+        );
         payload.model_id = matchedModel.id;
       }
 
-      let result;
-
       const supabase = createClient();
+      let result;
 
       if (editingId) {
         const updatePayload = { ...payload };
@@ -734,53 +731,35 @@ export default function HotWheelsPage() {
       if (result.error) throw result.error;
 
       setData((previous) => {
-        const currentRows = previous[activeTab];
-
+        const currentRows = previous[activeTab] || [];
         const updatedRows = editingId
-          ? currentRows.map((row) =>
-              row.id === editingId ? result.data : row
-            )
+          ? currentRows.map((row) => row.id === editingId ? result.data : row)
           : [result.data, ...currentRows];
 
-        return {
-          ...previous,
-          [activeTab]: updatedRows,
-        };
+        return { ...previous, [activeTab]: updatedRows };
       });
 
       setFormOpen(false);
       setEditingId(null);
-      setNotice(
-        editingId
-          ? "Record updated successfully."
-          : "Record added successfully."
-      );
+      setNotice(editingId ? "Record updated successfully." : "Record added successfully.");
     } catch (err) {
       console.error("Hot Wheels save error:", err);
-      setError(
-        err instanceof Error ? err.message : "Unable to save this record."
-      );
+      setError(err instanceof Error ? err.message : "Unable to save this record.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(row: Row) {
-    const title =
-      row.model_name ||
-      row.series_name ||
-      modelName(row.model_id);
+    const title = row.model_name || modelName(row.model_id);
 
-    if (!window.confirm(`Delete "${title}"? This action cannot be undone.`)) {
-      return;
-    }
+    if (!window.confirm(`Delete "${title}"? This action cannot be undone.`)) return;
 
     try {
       setError("");
       setNotice("");
 
       const supabase = createClient();
-
       const { error: deleteError } = await supabase
         .from(tableNames[activeTab])
         .delete()
@@ -791,31 +770,24 @@ export default function HotWheelsPage() {
 
       setData((previous) => ({
         ...previous,
-        [activeTab]: previous[activeTab].filter(
-          (item) => item.id !== row.id
-        ),
+        [activeTab]: previous[activeTab].filter((item) => item.id !== row.id),
       }));
 
       setNotice("Record deleted successfully.");
     } catch (err) {
       console.error("Hot Wheels delete error:", err);
-      setError(
-        "Unable to delete this record. It may still be linked to another record. Remove or update the linked records first."
-      );
+      setError("Unable to delete this record. It may still be linked to another record.");
     }
   }
 
   function renderField(field: Field) {
     const value = formValues[field.name] ?? "";
-
     let options = field.options || [];
 
     if (field.name === "series_id") {
       options = data.series.map((item) => ({
         value: item.id,
-        label: `${item.series_name}${
-          item.series_year ? ` (${item.series_year})` : ""
-        }`,
+        label: `${item.series_name}${item.series_year ? ` (${item.series_year})` : ""}`,
       }));
     }
 
@@ -829,19 +801,16 @@ export default function HotWheelsPage() {
     return (
       <div key={field.name} style={{ minWidth: 0 }}>
         <label style={labelStyle}>
-          {field.label}
-          {field.required ? " *" : ""}
+          {field.label}{field.required ? " *" : ""}
         </label>
 
         {field.type === "textarea" ? (
           <textarea
             value={value}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
+            onChange={(event) => setFormValues((previous) => ({
+              ...previous,
+              [field.name]: event.target.value,
+            }))}
             placeholder={field.placeholder}
             rows={3}
             style={{ ...inputStyle, resize: "vertical" }}
@@ -850,12 +819,10 @@ export default function HotWheelsPage() {
           <select
             value={value}
             required={field.required}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
+            onChange={(event) => setFormValues((previous) => ({
+              ...previous,
+              [field.name]: event.target.value,
+            }))}
             style={inputStyle}
           >
             <option value="">
@@ -867,11 +834,8 @@ export default function HotWheelsPage() {
                     ? "Select where you bought it"
                     : "Select an option"}
             </option>
-
             {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
+              <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
         ) : (
@@ -882,12 +846,10 @@ export default function HotWheelsPage() {
             min={field.min}
             step={field.step}
             placeholder={field.placeholder}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
+            onChange={(event) => setFormValues((previous) => ({
+              ...previous,
+              [field.name]: event.target.value,
+            }))}
             style={inputStyle}
           />
         )}
@@ -899,25 +861,9 @@ export default function HotWheelsPage() {
     let title = "";
     let details: string[] = [];
 
-    if (activeTab === "models") {
-      title = row.model_name;
-      details = [
-        `Year: ${row.model_year || "—"}`,
-        `Toy Number: ${row.toy_number || "—"}`,
-        `Scale: ${row.scale || "—"}`,
-        `Color: ${row.color || "—"}`,
-        `Variation: ${row.variation || "—"}`,
-        `Series: ${row.series_id ? seriesName(row.series_id) : "—"}`,
-      ];
-    } else if (activeTab === "series") {
-      title = row.series_name;
-      details = [
-        `Year: ${row.series_year || "—"}`,
-        row.description || "",
-      ];
-    } else if (activeTab === "collection") {
+    if (activeTab === "collection") {
       title = modelName(row.model_id);
-
+      const model = data.models.find((item) => item.id === row.model_id);
       const profitLoss =
         row.status === "sold" &&
         row.selling_price !== null &&
@@ -926,11 +872,8 @@ export default function HotWheelsPage() {
           : null;
 
       details = [
-        `Purpose: ${
-          row.item_purpose === "for_resale"
-            ? "For Resale"
-            : "Own Collection"
-        }`,
+        `Series: ${model?.series_id ? seriesName(model.series_id) : "—"}`,
+        `Purpose: ${row.item_purpose === "for_resale" ? "For Resale" : "Own Collection"}`,
         `Status: ${row.status === "sold" ? "Sold" : "Owned"}`,
         `Buy From: ${row.buy_from || "—"}`,
         `Condition: ${row.condition || "—"}`,
@@ -938,22 +881,18 @@ export default function HotWheelsPage() {
         `Purchase Date: ${row.purchase_date || "—"}`,
         `Purchase Price: ${money(row.purchase_price)}`,
         `Estimated Value: ${money(row.estimated_value)}`,
-        ...(row.status === "sold"
-          ? [
-              `Selling Date: ${row.selling_date || "—"}`,
-              `Selling Price: ${money(row.selling_price)}`,
-              `Profit / Loss: ${
-                profitLoss !== null
-                  ? `${profitLoss >= 0 ? "+" : ""}${money(profitLoss)}`
-                  : "—"
-              }`,
-            ]
-          : []),
+        ...(row.status === "sold" ? [
+          `Selling Date: ${row.selling_date || "—"}`,
+          `Selling Price: ${money(row.selling_price)}`,
+          `Profit / Loss: ${profitLoss !== null ? `${profitLoss >= 0 ? "+" : ""}${money(profitLoss)}` : "—"}`,
+        ] : []),
       ];
     } else if (activeTab === "purchases") {
+      const model = data.models.find((item) => item.id === row.model_id);
       title = modelName(row.model_id);
       details = [
-        `Date: ${row.purchase_date || "—"}`,
+        `Series: ${model?.series_id ? seriesName(model.series_id) : "—"}`,
+        `Purchase Date: ${row.purchase_date || "—"}`,
         `Quantity: ${row.quantity || "—"}`,
         `Unit Price: ${money(row.unit_price)}`,
         `Total: ${money(row.total_amount)}`,
@@ -968,53 +907,32 @@ export default function HotWheelsPage() {
       ];
     }
 
-    if (
-      row.notes &&
-      activeTab !== "collection" &&
-      activeTab !== "purchases" &&
-      activeTab !== "wishlist"
-    ) {
-      details.push(row.notes);
+    if (row.notes && (activeTab === "collection" || activeTab === "purchases" || activeTab === "wishlist")) {
+      details.push(`Notes: ${row.notes}`);
     }
 
     return (
       <article className="settings-card" key={row.id}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: 14,
-            flexWrap: "wrap",
-          }}
-        >
+        <div style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: 14,
+          flexWrap: "wrap",
+        }}>
           <div style={{ flex: "1 1 220px", minWidth: 0 }}>
             <h2 style={{ marginTop: 0 }}>{title}</h2>
-
             {details.filter(Boolean).map((detail, index) => (
-              <p key={`${row.id}-${index}`} style={{ margin: "7px 0" }}>
-                {detail}
-              </p>
+              <p key={`${row.id}-${index}`} style={{ margin: "7px 0" }}>{detail}</p>
             ))}
           </div>
 
           <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => openEditForm(row)}
-              style={secondaryButton}
-            >
-              Edit
-            </button>
-
+            <button type="button" onClick={() => openEditForm(row)} style={secondaryButton}>Edit</button>
             <button
               type="button"
               onClick={() => handleDelete(row)}
-              style={{
-                ...secondaryButton,
-                color: "#a3483d",
-                borderColor: "#e8c9c3",
-              }}
+              style={{ ...secondaryButton, color: "#a3483d", borderColor: "#e8c9c3" }}
             >
               Delete
             </button>
@@ -1047,57 +965,38 @@ export default function HotWheelsPage() {
 
       <p className="eyebrow">HOT WHEELS COLLECTION</p>
       <h1>Hot Wheels</h1>
-
-      <p className="settings-intro">
-        Your personal collection, model catalogue and wishlist.
-      </p>
+      <p className="settings-intro">Manage your Hot Wheels collection, wishlist and purchases.</p>
 
       {loading ? (
-        <section className="settings-card">
-          <p>Loading your collection...</p>
-        </section>
+        <section className="settings-card"><p>Loading your collection...</p></section>
       ) : error && !householdId ? (
-        <section className="settings-card">
-          <p>{error}</p>
-        </section>
+        <section className="settings-card"><p>{error}</p></section>
       ) : (
         <>
           <section className="settings-card">
             <h2>Collection Overview</h2>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-                gap: 16,
-                marginTop: 18,
-              }}
-            >
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+              gap: 16,
+              marginTop: 18,
+            }}>
               <div>
                 <p className="eyebrow">COLLECTED</p>
                 <h2>{data.collection.filter((item) => item.status !== "sold").length}</h2>
               </div>
-
-              <div>
-                <p className="eyebrow">MODEL CATALOGUE</p>
-                <h2>{data.models.length}</h2>
-              </div>
-
               <div>
                 <p className="eyebrow">SERIES</p>
                 <h2>{data.series.length}</h2>
               </div>
-
               <div>
                 <p className="eyebrow">WISHLIST</p>
                 <h2>{data.wishlist.length}</h2>
               </div>
-
               <div>
                 <p className="eyebrow">COLLECTION VALUE</p>
                 <h2>{money(totalValue)}</h2>
               </div>
-
               <div>
                 <p className="eyebrow">TOTAL SPENT</p>
                 <h2>{money(totalSpent)}</h2>
@@ -1105,14 +1004,7 @@ export default function HotWheelsPage() {
             </div>
           </section>
 
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 10,
-              margin: "24px 0",
-            }}
-          >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "24px 0" }}>
             {sections.map((section) => (
               <button
                 key={section.id}
@@ -1128,8 +1020,7 @@ export default function HotWheelsPage() {
                   border: "1px solid #e2ded5",
                   borderRadius: 12,
                   padding: "11px 15px",
-                  background:
-                    activeTab === section.id ? "#b66e4e" : "#ffffff",
+                  background: activeTab === section.id ? "#b66e4e" : "#ffffff",
                   color: activeTab === section.id ? "#ffffff" : "#51483f",
                   fontFamily: "inherit",
                   fontWeight: 600,
@@ -1142,134 +1033,158 @@ export default function HotWheelsPage() {
           </div>
 
           {notice && (
-            <section
-              className="settings-card"
-              style={{ borderLeft: "4px solid #6b8b76" }}
-            >
+            <section className="settings-card" style={{ borderLeft: "4px solid #6b8b76" }}>
               <p style={{ margin: 0, color: "#526d61" }}>{notice}</p>
             </section>
           )}
 
           {error && (
-            <section
-              className="settings-card"
-              style={{ borderLeft: "4px solid #b54735" }}
-            >
+            <section className="settings-card" style={{ borderLeft: "4px solid #b54735" }}>
               <p style={{ margin: 0, color: "#a3483d" }}>{error}</p>
             </section>
           )}
 
           <section>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 12,
-                marginBottom: 18,
-              }}
-            >
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 12,
+              marginBottom: 18,
+            }}>
               <h2 style={{ margin: 0 }}>
                 {sections.find((section) => section.id === activeTab)?.label}
               </h2>
-
-              <button
-                type="button"
-                onClick={openAddForm}
-                style={primaryButton}
-              >
-                + Add New
-              </button>
+              <button type="button" onClick={openAddForm} style={primaryButton}>+ Add New</button>
             </div>
+
+            {activeTab === "purchases" && (
+              <div className="settings-card" style={{ marginBottom: 16 }}>
+                <h3 style={{ marginTop: 0 }}>Filter & Sort Purchases</h3>
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: 12,
+                }}>
+                  <div>
+                    <label style={labelStyle}>Model</label>
+                    <select
+                      value={purchaseModelFilter}
+                      onChange={(event) => setPurchaseModelFilter(event.target.value)}
+                      style={inputStyle}
+                    >
+                      <option value="">All Models</option>
+                      {data.models.map((item) => (
+                        <option key={item.id} value={item.id}>{item.model_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Series</label>
+                    <select
+                      value={purchaseSeriesFilter}
+                      onChange={(event) => setPurchaseSeriesFilter(event.target.value)}
+                      style={inputStyle}
+                    >
+                      <option value="">All Series</option>
+                      {data.series.map((item) => (
+                        <option key={item.id} value={item.id}>{item.series_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Seller</label>
+                    <select
+                      value={purchaseSellerFilter}
+                      onChange={(event) => setPurchaseSellerFilter(event.target.value)}
+                      style={inputStyle}
+                    >
+                      <option value="">All Sellers</option>
+                      {purchaseSellers.map((seller) => (
+                        <option key={seller} value={seller}>{seller}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Sort By</label>
+                    <select
+                      value={purchaseSort}
+                      onChange={(event) => setPurchaseSort(event.target.value)}
+                      style={inputStyle}
+                    >
+                      <option value="date_desc">Purchase Date: Newest First</option>
+                      <option value="date_asc">Purchase Date: Oldest First</option>
+                      <option value="unit_high">Unit Price: Highest First</option>
+                      <option value="unit_low">Unit Price: Lowest First</option>
+                      <option value="total_high">Total Amount: Highest First</option>
+                      <option value="total_low">Total Amount: Lowest First</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurchaseModelFilter("");
+                    setPurchaseSeriesFilter("");
+                    setPurchaseSellerFilter("");
+                    setPurchaseSort("date_desc");
+                  }}
+                  style={{ ...secondaryButton, marginTop: 14 }}
+                >
+                  Reset Filters
+                </button>
+              </div>
+            )}
 
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder={`Search ${
-                sections.find((section) => section.id === activeTab)?.label
-              }...`}
+              placeholder={`Search ${sections.find((section) => section.id === activeTab)?.label}...`}
               style={{ ...inputStyle, marginBottom: 18 }}
             />
 
             {formOpen && (
-              <form
-                onSubmit={handleSave}
-                className="settings-card"
-                style={{ marginBottom: 20 }}
-              >
+              <form onSubmit={handleSave} className="settings-card" style={{ marginBottom: 20 }}>
                 <h2 style={{ marginTop: 0 }}>
-                  {editingId
-                    ? "Edit Record"
-                    : `Add ${
-                        sections.find((section) => section.id === activeTab)
-                          ?.label
-                      }`}
+                  {editingId ? "Edit Record" : `Add ${sections.find((section) => section.id === activeTab)?.label}`}
                 </h2>
 
                 {(activeTab === "collection" || activeTab === "wishlist") && (
                   <p style={{ color: "#82776c", fontSize: 13 }}>
-                    Enter the model name directly. If it does not exist in
-                    Models yet, it will be created automatically when you save.
+                    Enter the model name. New models are added automatically. Select a Series if applicable.
                   </p>
                 )}
 
                 {activeTab === "collection" && (
                   <p style={{ color: "#82776c", fontSize: 13 }}>
-                    For sold items, select Sold and enter the Selling Date and
-                    Selling Price to calculate your Profit / Loss.
+                    For sold items, select Sold and enter the Selling Date and Selling Price to calculate Profit / Loss.
                   </p>
                 )}
 
-                {activeTab === "models" && data.series.length === 0 && (
-                  <p style={{ color: "#8a6a45", fontSize: 13 }}>
-                    You can add a Series first, or leave this field empty.
-                  </p>
-                )}
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                    gap: 16,
-                  }}
-                >
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: 16,
+                }}>
                   {fieldDefinitions[activeTab].map(renderField)}
                 </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "flex-end",
-                    flexWrap: "wrap",
-                    gap: 10,
-                    marginTop: 20,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={closeForm}
-                    disabled={saving}
-                    style={secondaryButton}
-                  >
-                    Cancel
-                  </button>
-
+                <div style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  flexWrap: "wrap",
+                  gap: 10,
+                  marginTop: 20,
+                }}>
+                  <button type="button" onClick={closeForm} disabled={saving} style={secondaryButton}>Cancel</button>
                   <button
                     type="submit"
                     disabled={saving}
-                    style={{
-                      ...primaryButton,
-                      opacity: saving ? 0.7 : 1,
-                      cursor: saving ? "wait" : "pointer",
-                    }}
+                    style={{ ...primaryButton, opacity: saving ? 0.7 : 1, cursor: saving ? "wait" : "pointer" }}
                   >
-                    {saving
-                      ? "Saving..."
-                      : editingId
-                        ? "Save Changes"
-                        : "Save Record"}
+                    {saving ? "Saving..." : editingId ? "Save Changes" : "Save Record"}
                   </button>
                 </div>
               </form>
@@ -1280,9 +1195,7 @@ export default function HotWheelsPage() {
             ) : (
               <section className="settings-card">
                 <p style={{ margin: 0, color: "#82776c" }}>
-                  {search
-                    ? "No matching records found."
-                    : "No records yet. Select Add New to create your first record."}
+                  {search ? "No matching records found." : "No records yet. Select Add New to create your first record."}
                 </p>
               </section>
             )}
