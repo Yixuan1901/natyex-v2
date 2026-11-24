@@ -60,48 +60,19 @@ function addDays(date: Date, amount: number) {
   return result;
 }
 
-function getMonthDays(date: Date) {
-  const first = new Date(date.getFullYear(), date.getMonth(), 1);
-  const start = addDays(first, -first.getDay());
-
-  return Array.from({ length: 42 }, (_, index) =>
-    addDays(start, index)
-  );
-}
-
-function getWeekDays(date: Date) {
-  const start = addDays(date, -date.getDay());
-  return Array.from({ length: 7 }, (_, index) =>
-    addDays(start, index)
-  );
-}
-
-function formatMonth(date: Date) {
-  return date.toLocaleDateString("en-MY", {
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function formatFullDate(date: Date) {
-  return date.toLocaleDateString("en-MY", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 function addMonthsSafely(date: Date, amount: number) {
   const result = new Date(date);
   const originalDay = result.getDate();
+
   result.setDate(1);
   result.setMonth(result.getMonth() + amount);
+
   const lastDay = new Date(
     result.getFullYear(),
     result.getMonth() + 1,
     0
   ).getDate();
+
   result.setDate(Math.min(originalDay, lastDay));
   return result;
 }
@@ -110,14 +81,17 @@ function addYearsSafely(date: Date, amount: number) {
   const result = new Date(date);
   const originalMonth = result.getMonth();
   const originalDay = result.getDate();
+
   result.setDate(1);
   result.setFullYear(result.getFullYear() + amount);
   result.setMonth(originalMonth);
+
   const lastDay = new Date(
     result.getFullYear(),
     originalMonth + 1,
     0
   ).getDate();
+
   result.setDate(Math.min(originalDay, lastDay));
   return result;
 }
@@ -150,21 +124,57 @@ function generateOccurrenceDates(
   if (!frequency) return [startDate];
 
   const start = parseDate(startDate);
+
+  // Never Ends: generate through two years from today.
+  // Until Date: generate through the selected end date.
   const limit = endDate
     ? parseDate(endDate)
-    : addYearsSafely(start, 2);
+    : addYearsSafely(new Date(), 2);
 
   const dates: string[] = [];
   let current = start;
   let safety = 0;
 
-  while (current <= limit && safety < 2000) {
+  while (current <= limit && safety < 20000) {
     dates.push(dateKey(current));
     current = nextOccurrence(current, frequency, interval);
     safety += 1;
   }
 
   return dates;
+}
+
+function getMonthDays(date: Date) {
+  const first = new Date(date.getFullYear(), date.getMonth(), 1);
+  const start = addDays(first, -first.getDay());
+
+  return Array.from({ length: 42 }, (_, index) =>
+    addDays(start, index)
+  );
+}
+
+function getWeekDays(date: Date) {
+  const start = addDays(date, -date.getDay());
+
+  return Array.from({ length: 7 }, (_, index) =>
+    addDays(start, index)
+  );
+}
+
+function formatMonth(date: Date) {
+  return date.toLocaleDateString("en-MY", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function formatFullDate(date: Date) {
+  return date.toLocaleDateString("en-MY", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function mapDatabaseEvent(row: any): CalendarEvent {
@@ -201,6 +211,7 @@ function ownerToDatabase(owner: Owner) {
     NATYEX: "natyex",
     Household: "household",
   };
+
   return values[owner];
 }
 
@@ -229,6 +240,7 @@ export default function CalendarPage() {
   const [newType, setNewType] = useState("Personal");
   const [newTime, setNewTime] = useState("");
   const [newEndTime, setNewEndTime] = useState("");
+
   const [newFrequency, setNewFrequency] = useState<Frequency>("");
   const [newInterval, setNewInterval] = useState(1);
   const [newRecurrenceEnd, setNewRecurrenceEnd] = useState("");
@@ -293,8 +305,10 @@ export default function CalendarPage() {
       events.filter((event) => {
         const ownerMatches =
           ownerFilter === "All Events" || event.owner === ownerFilter;
+
         const typeMatches =
           typeFilter === "All Types" || event.type === typeFilter;
+
         return ownerMatches && typeMatches;
       }),
     [events, ownerFilter, typeFilter]
@@ -308,7 +322,9 @@ export default function CalendarPage() {
         : [currentDate];
 
   const heading =
-    view === "Day" ? formatFullDate(currentDate) : formatMonth(currentDate);
+    view === "Day"
+      ? formatFullDate(currentDate)
+      : formatMonth(currentDate);
 
   function navigate(direction: number) {
     const next = new Date(currentDate);
@@ -360,7 +376,8 @@ export default function CalendarPage() {
     recurrenceEnd: string | null,
     interval: number
   ) {
-    const personal = newOwner === "Yi Xuan" || newOwner === "Fer";
+    const personal =
+      newOwner === "Yi Xuan" || newOwner === "Fer";
 
     return {
       household_id: HOUSEHOLD_ID,
@@ -419,7 +436,9 @@ export default function CalendarPage() {
     if (error) throw error;
   }
 
-  async function saveEvent(event: React.FormEvent<HTMLFormElement>) {
+  async function saveEvent(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
 
     if (!newTitle.trim() || !newDate) return;
@@ -434,8 +453,14 @@ export default function CalendarPage() {
       return;
     }
 
-    if (newFrequency && newRecurrenceEnd && newRecurrenceEnd < newDate) {
-      setErrorMessage("Repeat until date cannot be earlier than start date.");
+    if (
+      newFrequency &&
+      newRecurrenceEnd &&
+      newRecurrenceEnd < newDate
+    ) {
+      setErrorMessage(
+        "Repeat until date cannot be earlier than start date."
+      );
       return;
     }
 
@@ -446,6 +471,7 @@ export default function CalendarPage() {
       if (!editingId) {
         if (newFrequency) {
           const seriesId = crypto.randomUUID();
+
           await insertRecurringSeries(
             newDate,
             seriesId,
@@ -461,23 +487,38 @@ export default function CalendarPage() {
             null,
             1
           );
+
           const { error } = await supabase
             .from("calendar_events")
             .insert(row);
+
           if (error) throw error;
         }
       } else {
-        const selectedEvent = events.find((item) => item.id === editingId);
-        if (!selectedEvent) throw new Error("Event not found.");
+        const selectedEvent = events.find(
+          (item) => item.id === editingId
+        );
+
+        if (!selectedEvent) {
+          throw new Error("Event not found.");
+        }
 
         const seriesId = selectedEvent.recurrenceSeriesId;
 
         if (!seriesId) {
-          const row = buildDatabaseRow(newDate, null, "", null, 1);
+          const row = buildDatabaseRow(
+            newDate,
+            null,
+            "",
+            null,
+            1
+          );
+
           const { error } = await supabase
             .from("calendar_events")
             .update(row)
             .eq("id", editingId);
+
           if (error) throw error;
         } else {
           const choice = window.prompt(
@@ -491,11 +532,19 @@ export default function CalendarPage() {
           }
 
           if (choice === "1") {
-            const row = buildDatabaseRow(newDate, null, "", null, 1);
+            const row = buildDatabaseRow(
+              newDate,
+              null,
+              "",
+              null,
+              1
+            );
+
             const { error } = await supabase
               .from("calendar_events")
               .update(row)
               .eq("id", editingId);
+
             if (error) throw error;
           }
 
@@ -521,6 +570,7 @@ export default function CalendarPage() {
             const seriesEvents = events.filter(
               (item) => item.recurrenceSeriesId === seriesId
             );
+
             const firstDate = seriesEvents
               .map((item) => item.date)
               .sort()[0];
@@ -570,7 +620,10 @@ export default function CalendarPage() {
           .eq("recurrence_series_id", event.recurrenceSeriesId);
 
         if (choice === "1") {
-          query = supabase.from("calendar_events").delete().eq("id", event.id);
+          query = supabase
+            .from("calendar_events")
+            .delete()
+            .eq("id", event.id);
         } else if (choice === "2") {
           query = query.gte("start_date", event.date);
         }
@@ -582,10 +635,12 @@ export default function CalendarPage() {
           .from("calendar_events")
           .delete()
           .eq("id", event.id);
+
         if (error) throw error;
       }
 
       if (editingId === event.id) resetForm();
+
       await loadEvents();
     } catch (error: any) {
       setErrorMessage(error.message || "Unable to delete event.");
@@ -629,7 +684,10 @@ export default function CalendarPage() {
       </header>
 
       {errorMessage && (
-        <p role="alert" style={{ color: "#a34f43", margin: "12px 0" }}>
+        <p
+          role="alert"
+          style={{ color: "#a34f43", margin: "12px 0" }}
+        >
           {errorMessage}
         </p>
       )}
@@ -754,7 +812,9 @@ export default function CalendarPage() {
                       setNewRecurrenceEnd(
                         event.target.value === "never"
                           ? ""
-                          : dateKey(addYearsSafely(parseDate(newDate), 1))
+                          : dateKey(
+                              addYearsSafely(parseDate(newDate), 1)
+                            )
                       )
                     }
                   >
@@ -854,7 +914,9 @@ export default function CalendarPage() {
           <div>
             <h2>{heading}</h2>
             <p>
-              {loading ? "Loading events..." : `${filteredEvents.length} events shown`}
+              {loading
+                ? "Loading events..."
+                : `${filteredEvents.length} events shown`}
             </p>
           </div>
 
@@ -903,11 +965,16 @@ export default function CalendarPage() {
                 className={[
                   "calendar-day",
                   isToday ? "is-today" : "",
-                  view === "Month" && !isCurrentMonth ? "outside-month" : "",
+                  view === "Month" && !isCurrentMonth
+                    ? "outside-month"
+                    : "",
                 ].join(" ")}
               >
                 <div className="calendar-day-heading">
-                  <span className="calendar-day-number">{day.getDate()}</span>
+                  <span className="calendar-day-number">
+                    {day.getDate()}
+                  </span>
+
                   {dayEvents.length > 0 && (
                     <span className="calendar-event-count">
                       {dayEvents.length}
