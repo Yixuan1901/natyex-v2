@@ -2,7 +2,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
 
 type Row = Record<string, any>;
@@ -204,7 +203,6 @@ function getDefaultValues(tab: TabId): Record<string, string> {
 }
 
 export default function HotWheelsPage() {
-  const searchParams = useSearchParams();
 
   const [activeTab, setActiveTab] = useState<TabId>("collection");
   const [data, setData] = useState<Record<TabId, Row[]>>(emptyData);
@@ -289,11 +287,15 @@ export default function HotWheelsPage() {
     };
   }, []);
 
-  useEffect(() => {
-    const requestedTab = searchParams.get("tab");
-    const create = searchParams.get("create");
+    useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab");
+    const create = params.get("create");
 
-    if (requestedTab && sections.some((section) => section.id === requestedTab)) {
+    if (
+      requestedTab &&
+      sections.some((section) => section.id === requestedTab)
+    ) {
       const tab = requestedTab as TabId;
       setActiveTab(tab);
 
@@ -303,7 +305,7 @@ export default function HotWheelsPage() {
         setFormOpen(true);
       }
     }
-  }, [searchParams]);
+  }, []);
 
   const modelName = (id: string) =>
     data.models.find((model) => model.id === id)?.model_name || "Unknown Model";
