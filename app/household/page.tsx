@@ -86,6 +86,22 @@ function formatDate(value: string) {
   });
 }
 
+function toDateInputValue(value: string) {
+  const date = new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function dateInputToIso(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+
+  // Use local noon to avoid date shifting due to timezone conversion.
+  return new Date(year, month - 1, day, 12, 0, 0).toISOString();
+}
+
 export default function HouseholdPage() {
   const [householdId, setHouseholdId] = useState("");
   const [userId, setUserId] = useState("");
@@ -116,6 +132,7 @@ export default function HouseholdPage() {
 
   const [editingTransaction, setEditingTransaction] =
     useState<Transaction | null>(null);
+  const [transactionDate, setTransactionDate] = useState("");
   const [transactionQuantity, setTransactionQuantity] = useState("");
   const [transactionPrice, setTransactionPrice] = useState("");
   const [transactionNotes, setTransactionNotes] = useState("");
@@ -421,6 +438,7 @@ export default function HouseholdPage() {
     if (transaction.transaction_type === "adjustment") return;
 
     setEditingTransaction(transaction);
+    setTransactionDate(toDateInputValue(transaction.created_at));
     setTransactionQuantity(String(transaction.quantity));
     setTransactionPrice(
       transaction.unit_price === null ? "" : String(transaction.unit_price)
@@ -432,6 +450,7 @@ export default function HouseholdPage() {
 
   function cancelTransactionEdit() {
     setEditingTransaction(null);
+    setTransactionDate("");
     setTransactionQuantity("");
     setTransactionPrice("");
     setTransactionNotes("");
@@ -446,6 +465,11 @@ export default function HouseholdPage() {
     const quantity = Number(transactionQuantity);
     const price =
       transactionPrice.trim() === "" ? null : Number(transactionPrice);
+
+    if (!transactionDate) {
+      setError("Please select a transaction date.");
+      return;
+    }
 
     if (!Number.isFinite(quantity) || quantity <= 0) {
       setError("Quantity must be greater than 0.");
@@ -501,6 +525,7 @@ export default function HouseholdPage() {
       const { error: transactionError } = await supabase
         .from("household_inventory_transactions")
         .update({
+          created_at: dateInputToIso(transactionDate),
           quantity,
           unit_price:
             editingTransaction.transaction_type === "purchase" ? price : null,
@@ -559,9 +584,6 @@ export default function HouseholdPage() {
       return;
     }
 
-    // Reverses the stock effect of purchase or consumption.
-    // Adjustment records are removed without changing stock because
-    // this page does not currently create adjustment stock movements.
     let nextStock = Number(item.current_stock);
 
     if (transaction.transaction_type === "purchase") {
@@ -1229,6 +1251,17 @@ export default function HouseholdPage() {
                         ? "Purchase"
                         : "Consumption"}
                     </h3>
+                  </div>
+
+                  <div>
+                    <label style={labelStyle}>Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={transactionDate}
+                      onChange={(e) => setTransactionDate(e.target.value)}
+                      style={inputStyle}
+                    />
                   </div>
 
                   <div>
