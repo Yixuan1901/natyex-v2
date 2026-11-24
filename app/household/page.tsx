@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -78,13 +79,16 @@ const labelStyle: React.CSSProperties = {
 };
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString();
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export default function HouseholdPage() {
   const [householdId, setHouseholdId] = useState("");
   const [userId, setUserId] = useState("");
-
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
@@ -99,6 +103,7 @@ export default function HouseholdPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
@@ -117,7 +122,6 @@ export default function HouseholdPage() {
 
   async function loadData() {
     const supabase = createClient();
-
     const { data: authData, error: authError } =
       await supabase.auth.getUser();
 
@@ -128,17 +132,15 @@ export default function HouseholdPage() {
 
     setUserId(authData.user.id);
 
-    const { data: membership, error: membershipError } =
-      await supabase
-        .from("household_members")
-        .select("household_id")
-        .eq("user_id", authData.user.id)
-        .eq("status", "active")
-        .limit(1)
-        .maybeSingle();
+    const { data: membership, error: membershipError } = await supabase
+      .from("household_members")
+      .select("household_id")
+      .eq("user_id", authData.user.id)
+      .eq("status", "active")
+      .limit(1)
+      .maybeSingle();
 
     if (membershipError) throw membershipError;
-
     if (!membership?.household_id) {
       throw new Error("No active household found for your account.");
     }
@@ -153,7 +155,6 @@ export default function HouseholdPage() {
         .eq("household_id", id)
         .eq("is_active", true)
         .order("name"),
-
       supabase
         .from("household_inventory_transactions")
         .select("*")
@@ -179,9 +180,7 @@ export default function HouseholdPage() {
       } catch (err) {
         if (mounted) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load Household."
+            err instanceof Error ? err.message : "Unable to load Household."
           );
         }
       } finally {
@@ -190,7 +189,6 @@ export default function HouseholdPage() {
     }
 
     initialise();
-
     return () => {
       mounted = false;
     };
@@ -200,8 +198,7 @@ export default function HouseholdPage() {
     () =>
       inventory.filter(
         (item) =>
-          Number(item.current_stock) <=
-          Number(item.low_stock_threshold)
+          Number(item.current_stock) <= Number(item.low_stock_threshold)
       ),
     [inventory]
   );
@@ -234,7 +231,6 @@ export default function HouseholdPage() {
 
   async function handleSaveItem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     if (!name.trim() || !category || !householdId) return;
 
     const current = Number(currentStock);
@@ -259,7 +255,6 @@ export default function HouseholdPage() {
       setNotice("");
 
       const supabase = createClient();
-
       const values = {
         household_id: householdId,
         area_id: null,
@@ -282,27 +277,20 @@ export default function HouseholdPage() {
           .eq("household_id", householdId);
 
         if (updateError) throw updateError;
-
         setNotice("Inventory item updated.");
       } else {
         const { error: insertError } = await supabase
           .from("household_inventory")
-          .insert({
-            ...values,
-            created_by: userId,
-          });
+          .insert({ ...values, created_by: userId });
 
         if (insertError) throw insertError;
-
         setNotice("Inventory item added.");
       }
 
       await loadData();
       resetForm();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to save item."
-      );
+      setError(err instanceof Error ? err.message : "Unable to save item.");
     } finally {
       setSaving(false);
     }
@@ -316,7 +304,6 @@ export default function HouseholdPage() {
       setNotice("");
 
       const supabase = createClient();
-
       const { error: updateError } = await supabase
         .from("household_inventory")
         .update({
@@ -331,9 +318,7 @@ export default function HouseholdPage() {
       await loadData();
       setNotice("Inventory item archived.");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to archive item."
-      );
+      setError(err instanceof Error ? err.message : "Unable to archive item.");
     }
   }
 
@@ -345,10 +330,7 @@ export default function HouseholdPage() {
       `${type === "purchase" ? "Purchased" : "Consumed"} quantity for ${item.name}:`,
       String(
         type === "purchase"
-          ? Math.max(
-              0,
-              Number(item.target_stock) - Number(item.current_stock)
-            )
+          ? Math.max(0, Number(item.target_stock) - Number(item.current_stock))
           : 1
       )
     );
@@ -356,7 +338,6 @@ export default function HouseholdPage() {
     if (quantityText === null) return;
 
     const quantity = Number(quantityText);
-
     if (!Number.isFinite(quantity) || quantity <= 0) {
       setError("Quantity must be greater than 0.");
       return;
@@ -365,16 +346,11 @@ export default function HouseholdPage() {
     let price: number | null = null;
 
     if (type === "purchase") {
-      const priceText = window.prompt(
-        "Unit price (RM), or leave blank:",
-        ""
-      );
-
+      const priceText = window.prompt("Unit price (RM), or leave blank:", "");
       if (priceText === null) return;
 
       if (priceText.trim() !== "") {
         price = Number(priceText);
-
         if (!Number.isFinite(price) || price < 0) {
           setError("Please enter a valid unit price.");
           return;
@@ -389,8 +365,6 @@ export default function HouseholdPage() {
       setError("");
       setNotice("");
 
-      const supabase = createClient();
-
       const nextStock =
         type === "purchase"
           ? Number(item.current_stock) + quantity
@@ -400,6 +374,8 @@ export default function HouseholdPage() {
         setError("Consumption cannot exceed current stock.");
         return;
       }
+
+      const supabase = createClient();
 
       const { error: transactionError } = await supabase
         .from("household_inventory_transactions")
@@ -427,7 +403,6 @@ export default function HouseholdPage() {
       if (updateError) throw updateError;
 
       await loadData();
-
       setNotice(
         type === "purchase"
           ? `${item.name} stock updated after purchase.`
@@ -448,9 +423,7 @@ export default function HouseholdPage() {
     setEditingTransaction(transaction);
     setTransactionQuantity(String(transaction.quantity));
     setTransactionPrice(
-      transaction.unit_price === null
-        ? ""
-        : String(transaction.unit_price)
+      transaction.unit_price === null ? "" : String(transaction.unit_price)
     );
     setTransactionNotes(transaction.notes || "");
     setError("");
@@ -468,24 +441,18 @@ export default function HouseholdPage() {
     event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
-
     if (!editingTransaction) return;
 
     const quantity = Number(transactionQuantity);
     const price =
-      transactionPrice.trim() === ""
-        ? null
-        : Number(transactionPrice);
+      transactionPrice.trim() === "" ? null : Number(transactionPrice);
 
     if (!Number.isFinite(quantity) || quantity <= 0) {
       setError("Quantity must be greater than 0.");
       return;
     }
 
-    if (
-      price !== null &&
-      (!Number.isFinite(price) || price < 0)
-    ) {
+    if (price !== null && (!Number.isFinite(price) || price < 0)) {
       setError("Please enter a valid unit price.");
       return;
     }
@@ -512,14 +479,12 @@ export default function HouseholdPage() {
       editingTransaction.transaction_type === "purchase"
         ? oldQuantity
         : -oldQuantity;
-
     const newEffect =
       editingTransaction.transaction_type === "purchase"
         ? quantity
         : -quantity;
 
-    const nextStock =
-      Number(item.current_stock) - oldEffect + newEffect;
+    const nextStock = Number(item.current_stock) - oldEffect + newEffect;
 
     if (nextStock < 0) {
       setError("This change would make your stock negative.");
@@ -538,9 +503,7 @@ export default function HouseholdPage() {
         .update({
           quantity,
           unit_price:
-            editingTransaction.transaction_type === "purchase"
-              ? price
-              : null,
+            editingTransaction.transaction_type === "purchase" ? price : null,
           notes: transactionNotes.trim() || null,
         })
         .eq("id", editingTransaction.id)
@@ -564,9 +527,93 @@ export default function HouseholdPage() {
       setNotice("Stock history updated and inventory recalculated.");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update stock history."
+        err instanceof Error ? err.message : "Unable to update stock history."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteTransaction(transaction: Transaction) {
+    const item = inventory.find(
+      (entry) => entry.id === transaction.inventory_id
+    );
+
+    const typeLabel =
+      transaction.transaction_type === "purchase"
+        ? "Purchase"
+        : transaction.transaction_type === "consumption"
+          ? "Consumption"
+          : "Adjustment";
+
+    if (
+      !window.confirm(
+        `Delete this ${typeLabel.toLowerCase()} history record? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    if (!item) {
+      setError("The inventory item for this transaction could not be found.");
+      return;
+    }
+
+    // Reverses the stock effect of purchase or consumption.
+    // Adjustment records are removed without changing stock because
+    // this page does not currently create adjustment stock movements.
+    let nextStock = Number(item.current_stock);
+
+    if (transaction.transaction_type === "purchase") {
+      nextStock -= Number(transaction.quantity);
+    } else if (transaction.transaction_type === "consumption") {
+      nextStock += Number(transaction.quantity);
+    }
+
+    if (nextStock < 0) {
+      setError(
+        "This purchase has already been consumed or the stock has changed. The record cannot safely be deleted."
+      );
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setNotice("");
+
+      const supabase = createClient();
+
+      const { error: deleteError } = await supabase
+        .from("household_inventory_transactions")
+        .delete()
+        .eq("id", transaction.id)
+        .eq("household_id", householdId);
+
+      if (deleteError) throw deleteError;
+
+      if (transaction.transaction_type !== "adjustment") {
+        const { error: stockError } = await supabase
+          .from("household_inventory")
+          .update({
+            current_stock: nextStock,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", item.id)
+          .eq("household_id", householdId);
+
+        if (stockError) throw stockError;
+      }
+
+      if (editingTransaction?.id === transaction.id) {
+        cancelTransactionEdit();
+      }
+
+      await loadData();
+      setNotice(`${typeLabel} history deleted.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete history."
       );
     } finally {
       setSaving(false);
@@ -574,14 +621,6 @@ export default function HouseholdPage() {
   }
 
   function renderInventoryItem(item: InventoryItem) {
-    const isLow =
-      Number(item.current_stock) <= Number(item.low_stock_threshold);
-
-    const toBuy = Math.max(
-      0,
-      Number(item.target_stock) - Number(item.current_stock)
-    );
-
     const lastPurchase = transactions.find(
       (transaction) =>
         transaction.inventory_id === item.id &&
@@ -592,86 +631,159 @@ export default function HouseholdPage() {
       <div
         key={item.id}
         style={{
-          padding: "16px 0",
-          borderBottom: "1px solid #eee9e1",
+          aspectRatio: "1 / 1",
+          minWidth: 0,
+          padding: 12,
+          border: "1px solid #e9e3d9",
+          borderRadius: 15,
+          background: "#fff",
           display: "flex",
+          flexDirection: "column",
           justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 14,
+          position: "relative",
+          boxSizing: "border-box",
         }}
       >
-        <div style={{ flex: 1, minWidth: 180 }}>
-          <strong style={{ color: "#51483f", fontSize: 15 }}>
+        <div>
+          <strong
+            style={{
+              display: "block",
+              color: "#51483f",
+              fontSize: 14,
+              lineHeight: 1.4,
+              overflowWrap: "anywhere",
+            }}
+          >
             {item.name}
+            {item.brand ? ` (${item.brand})` : ""}
           </strong>
 
-          <p style={{ margin: "5px 0", color: "#82776c", fontSize: 12 }}>
-            {[item.brand, item.category]
-              .filter(Boolean)
-              .join(" · ") || "Household item"}
+          <p style={{ margin: "5px 0", color: "#a58b61", fontSize: 12 }}>
+            {lastPurchase?.unit_price !== null &&
+            lastPurchase?.unit_price !== undefined
+              ? `RM ${Number(lastPurchase.unit_price).toFixed(2)}`
+              : "—"}
+            {lastPurchase &&
+              ` (${new Date(lastPurchase.created_at).toLocaleDateString(
+                "en-GB",
+                { day: "numeric", month: "short" }
+              )})`}
           </p>
 
-          <div style={{ color: "#51483f", fontSize: 13 }}>
-            Stock: <strong>{item.current_stock} {item.unit}</strong>
-            {" · "}Low at {item.low_stock_threshold} {item.unit}
-            {" · "}Target {item.target_stock} {item.unit}
-          </div>
-
-          <p style={{ margin: "6px 0 0", color: "#82776c", fontSize: 12 }}>
-            Last Bought Price:{" "}
-            <strong style={{ color: "#51483f" }}>
-              {!lastPurchase
-                ? "—"
-                : lastPurchase.unit_price === null
-                  ? "Price not recorded"
-                  : `RM ${Number(lastPurchase.unit_price).toFixed(2)} / ${item.unit}`}
-            </strong>
-            {lastPurchase && (
-              <span> · {formatDate(lastPurchase.created_at)}</span>
-            )}
+          <p style={{ margin: "8px 0 0", color: "#51483f", fontSize: 12 }}>
+            {item.current_stock} {item.unit}
           </p>
-
-          {isLow && (
-            <p style={{ margin: "6px 0 0", color: "#a66d42", fontSize: 12 }}>
-              Low stock · Buy {toBuy} {item.unit} to reach target
-            </p>
-          )}
         </div>
 
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
           <button
             type="button"
+            aria-label={`Purchase ${item.name}`}
             onClick={() => recordTransaction(item, "purchase")}
-            style={primaryButton}
+            style={{
+              flex: 1,
+              border: "none",
+              borderRadius: 9,
+              padding: "9px 0",
+              background: "#e5eee2",
+              color: "#527052",
+              fontSize: 20,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
           >
-            + Purchase
+            +
           </button>
 
           <button
             type="button"
+            aria-label={`Use ${item.name}`}
             onClick={() => recordTransaction(item, "consumption")}
-            style={secondaryButton}
+            style={{
+              flex: 1,
+              border: "none",
+              borderRadius: 9,
+              padding: "9px 0",
+              background: "#f5e9e1",
+              color: "#a66d52",
+              fontSize: 20,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
           >
-            − Use
+            −
           </button>
 
           <button
             type="button"
-            onClick={() => openEditForm(item)}
-            style={secondaryButton}
+            aria-label={`More options for ${item.name}`}
+            onClick={() =>
+              setOpenMenuId(openMenuId === item.id ? null : item.id)
+            }
+            style={{
+              width: 36,
+              border: "1px solid #e9e3d9",
+              borderRadius: 9,
+              padding: "9px 0",
+              background: "#fff",
+              color: "#82776c",
+              fontSize: 18,
+              cursor: "pointer",
+            }}
           >
-            Edit
-          </button>
-
-          <button
-            type="button"
-            onClick={() => deleteItem(item)}
-            style={{ ...secondaryButton, color: "#a3483d" }}
-          >
-            Archive
+            ⋯
           </button>
         </div>
+
+        {openMenuId === item.id && (
+          <div
+            style={{
+              position: "absolute",
+              right: 10,
+              bottom: 55,
+              zIndex: 10,
+              width: 110,
+              padding: 5,
+              background: "#fff",
+              border: "1px solid #e9e3d9",
+              borderRadius: 10,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenuId(null);
+                openEditForm(item);
+              }}
+              style={{
+                ...secondaryButton,
+                width: "100%",
+                border: "none",
+                textAlign: "left",
+              }}
+            >
+              Edit
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenuId(null);
+                deleteItem(item);
+              }}
+              style={{
+                ...secondaryButton,
+                width: "100%",
+                border: "none",
+                color: "#a3483d",
+                textAlign: "left",
+              }}
+            >
+              Archive
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -718,15 +830,14 @@ export default function HouseholdPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() =>
-                  setActiveTab(tab.id as typeof activeTab)
-                }
+                onClick={() => {
+                  setActiveTab(tab.id as typeof activeTab);
+                  setOpenMenuId(null);
+                }}
                 style={{
                   ...primaryButton,
-                  background:
-                    activeTab === tab.id ? "#a58b61" : "#fff",
-                  color:
-                    activeTab === tab.id ? "#fff" : "#51483f",
+                  background: activeTab === tab.id ? "#a58b61" : "#fff",
+                  color: activeTab === tab.id ? "#fff" : "#51483f",
                   border: "1px solid #e2ded5",
                 }}
               >
@@ -795,14 +906,26 @@ export default function HouseholdPage() {
                   marginTop: 20,
                 }}
               >
-                <div style={{ background: "#f3eee3", padding: 14, borderRadius: 12 }}>
+                <div
+                  style={{
+                    background: "#f3eee3",
+                    padding: 14,
+                    borderRadius: 12,
+                  }}
+                >
                   <p className="eyebrow">TOTAL ITEMS</p>
                   <h2 style={{ margin: "5px 0", color: "#a58b61" }}>
                     {inventory.length}
                   </h2>
                 </div>
 
-                <div style={{ background: "#f7eee5", padding: 14, borderRadius: 12 }}>
+                <div
+                  style={{
+                    background: "#f7eee5",
+                    padding: 14,
+                    borderRadius: 12,
+                  }}
+                >
                   <p className="eyebrow">LOW STOCK</p>
                   <h2 style={{ margin: "5px 0", color: "#a66d42" }}>
                     {lowStockItems.length}
@@ -925,18 +1048,13 @@ export default function HouseholdPage() {
                   </div>
 
                   <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8 }}>
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      style={primaryButton}
-                    >
+                    <button type="submit" disabled={saving} style={primaryButton}>
                       {saving
                         ? "Saving..."
                         : editingItem
                           ? "Save Changes"
                           : "Add to Inventory"}
                     </button>
-
                     <button
                       type="button"
                       onClick={resetForm}
@@ -953,8 +1071,68 @@ export default function HouseholdPage() {
                   No inventory items yet. Add your first household item.
                 </p>
               ) : (
-                <div style={{ marginTop: 12 }}>
-                  {inventory.map(renderInventoryItem)}
+                <div style={{ marginTop: 20 }}>
+                  {categories.map((categoryName) => {
+                    const items = inventory.filter(
+                      (item) => item.category === categoryName
+                    );
+
+                    if (items.length === 0) return null;
+
+                    return (
+                      <div key={categoryName} style={{ marginBottom: 26 }}>
+                        <h3
+                          style={{
+                            color: "#71866c",
+                            fontSize: 16,
+                            marginBottom: 12,
+                          }}
+                        >
+                          {categoryName}
+                        </h3>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                            gap: 12,
+                          }}
+                        >
+                          {items.map(renderInventoryItem)}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {inventory.some(
+                    (item) => !categories.includes(item.category || "")
+                  ) && (
+                    <div style={{ marginBottom: 26 }}>
+                      <h3
+                        style={{
+                          color: "#71866c",
+                          fontSize: 16,
+                          marginBottom: 12,
+                        }}
+                      >
+                        Other
+                      </h3>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                          gap: 12,
+                        }}
+                      >
+                        {inventory
+                          .filter(
+                            (item) =>
+                              !categories.includes(item.category || "")
+                          )
+                          .map(renderInventoryItem)}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -995,7 +1173,13 @@ export default function HouseholdPage() {
                         <strong style={{ color: "#51483f" }}>
                           {item.name}
                         </strong>
-                        <p style={{ margin: "5px 0", color: "#82776c", fontSize: 12 }}>
+                        <p
+                          style={{
+                            margin: "5px 0",
+                            color: "#82776c",
+                            fontSize: 12,
+                          }}
+                        >
                           Current: {item.current_stock} {item.unit}
                           {" · "}Threshold: {item.low_stock_threshold} {item.unit}
                         </p>
@@ -1022,7 +1206,7 @@ export default function HouseholdPage() {
             <section className="settings-card">
               <h2>Stock History</h2>
               <p style={{ color: "#82776c", fontSize: 13 }}>
-                Recorded purchases and consumption. You can edit purchase and consumption records.
+                Review, edit or delete purchase and consumption records.
               </p>
 
               {editingTransaction && (
@@ -1040,7 +1224,10 @@ export default function HouseholdPage() {
                 >
                   <div style={{ gridColumn: "1 / -1" }}>
                     <h3 style={{ margin: 0 }}>
-                      Edit {editingTransaction.transaction_type === "purchase" ? "Purchase" : "Consumption"}
+                      Edit{" "}
+                      {editingTransaction.transaction_type === "purchase"
+                        ? "Purchase"
+                        : "Consumption"}
                     </h3>
                   </div>
 
@@ -1090,7 +1277,6 @@ export default function HouseholdPage() {
                     >
                       {saving ? "Saving..." : "Save Changes"}
                     </button>
-
                     <button
                       type="button"
                       onClick={cancelTransactionEdit}
@@ -1129,11 +1315,24 @@ export default function HouseholdPage() {
                         <strong style={{ color: "#51483f" }}>
                           {item?.name || "Inventory item"}
                         </strong>
-                        <p style={{ margin: "4px 0", color: "#82776c", fontSize: 12 }}>
-                          {transaction.transaction_type} · {formatDate(transaction.created_at)}
+                        <p
+                          style={{
+                            margin: "4px 0",
+                            color: "#82776c",
+                            fontSize: 12,
+                          }}
+                        >
+                          {transaction.transaction_type} ·{" "}
+                          {formatDate(transaction.created_at)}
                         </p>
                         {transaction.notes && (
-                          <p style={{ margin: "4px 0", color: "#82776c", fontSize: 12 }}>
+                          <p
+                            style={{
+                              margin: "4px 0",
+                              color: "#82776c",
+                              fontSize: 12,
+                            }}
+                          >
                             {transaction.notes}
                           </p>
                         )}
@@ -1141,28 +1340,61 @@ export default function HouseholdPage() {
 
                       <div style={{ textAlign: "right" }}>
                         <strong style={{ color: "#526d61" }}>
-                          {transaction.transaction_type === "consumption" ? "−" : "+"}
+                          {transaction.transaction_type === "consumption"
+                            ? "−"
+                            : "+"}
                           {transaction.quantity} {item?.unit || ""}
                         </strong>
+
                         {transaction.unit_price !== null && (
-                          <p style={{ margin: "4px 0 0", color: "#82776c", fontSize: 12 }}>
-                            RM {Number(transaction.unit_price).toFixed(2)} / unit
-                          </p>
-                        )}
-                        {transaction.transaction_type !== "adjustment" && (
-                          <button
-                            type="button"
-                            onClick={() => openTransactionEdit(transaction)}
+                          <p
                             style={{
-                              ...secondaryButton,
-                              marginTop: 7,
-                              padding: "6px 10px",
+                              margin: "4px 0 0",
+                              color: "#82776c",
                               fontSize: 12,
                             }}
                           >
-                            Edit
-                          </button>
+                            RM {Number(transaction.unit_price).toFixed(2)} / unit
+                          </p>
                         )}
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: 6,
+                            marginTop: 7,
+                          }}
+                        >
+                          {transaction.transaction_type !== "adjustment" && (
+                            <button
+                              type="button"
+                              onClick={() => openTransactionEdit(transaction)}
+                              style={{
+                                ...secondaryButton,
+                                padding: "6px 10px",
+                                fontSize: 12,
+                              }}
+                            >
+                              Edit
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => deleteTransaction(transaction)}
+                            style={{
+                              ...secondaryButton,
+                              padding: "6px 10px",
+                              fontSize: 12,
+                              color: "#a3483d",
+                              borderColor: "#ead6d1",
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -1177,9 +1409,7 @@ export default function HouseholdPage() {
         type="button"
         aria-label="Back to top"
         title="Back to Top"
-        onClick={() =>
-          window.scrollTo({ top: 0, behavior: "smooth" })
-        }
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         style={{
           position: "fixed",
           right: 24,
