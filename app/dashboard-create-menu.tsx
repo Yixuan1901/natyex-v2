@@ -4,48 +4,13 @@
 import { useState } from "react";
 
 const createOptions = [
-  {
-    name: "Finance",
-    description: "Add a financial record",
-    icon: "💰",
-    href: "/finance",
-  },
-  {
-    name: "Calendar",
-    description: "Add an event or appointment",
-    icon: "🗓️",
-    href: "/calendar",
-  },
-  {
-    name: "Household",
-    description: "Add a household record",
-    icon: "🏠",
-    href: "/household",
-  },
-  {
-    name: "Shopping",
-    description: "Add a shopping item",
-    icon: "🛒",
-    href: "/shopping",
-  },
-  {
-    name: "MBTS",
-    description: "Add an MBTS record",
-    icon: "📚",
-    href: "/mbts",
-  },
-  {
-    name: "Hot Wheels",
-    description: "Add to your collection",
-    icon: "🏎️",
-    href: "/hot-wheels?tab=collection&create=1",
-  },
-  {
-    name: "Goals",
-    description: "Add a goal or milestone",
-    icon: "🎯",
-    href: "/goals",
-  },
+  { name: "Finance", description: "Add a financial record", icon: "💰", href: "/finance" },
+  { name: "Calendar", description: "Add an event or appointment", icon: "🗓️", href: "/calendar" },
+  { name: "Household", description: "Add a household record", icon: "🏠", href: "/household" },
+  { name: "Shopping", description: "Add a shopping item", icon: "🛒", href: "/shopping" },
+  { name: "MBTS", description: "Add an MBTS record", icon: "📚", href: "/mbts" },
+  { name: "Hot Wheels", description: "Add to your collection", icon: "🏎️", href: "/hot-wheels?tab=collection&create=1" },
+  { name: "Goals", description: "Add a goal or milestone", icon: "🎯", href: "/goals" },
 ];
 
 export default function DashboardCreateMenu() {
@@ -57,7 +22,6 @@ export default function DashboardCreateMenu() {
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
-        aria-haspopup="true"
         style={{
           border: "none",
           borderRadius: 12,
@@ -71,24 +35,37 @@ export default function DashboardCreateMenu() {
           whiteSpace: "nowrap",
         }}
       >
-        + Create
+        {isOpen ? "✕ Close" : "+ Create"}
       </button>
 
       {isOpen && (
         <>
           <div
-            className="create-menu-backdrop"
             onClick={() => setIsOpen(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 1000,
+              background: "transparent",
+            }}
           />
 
           <div
-            className="create-menu-panel"
             style={{
+              position: "fixed",
+              top: 90,
+              right: 16,
+              width: 280,
+              maxWidth: "calc(100vw - 32px)",
+              maxHeight: "calc(100dvh - 120px)",
+              overflowY: "auto",
+              WebkitOverflowScrolling: "touch",
               padding: 10,
               borderRadius: 16,
               background: "#ffffff",
               border: "1px solid #e6e7df",
               boxShadow: "0 12px 32px rgba(52, 67, 62, 0.14)",
+              zIndex: 1001,
             }}
           >
             <p
@@ -119,12 +96,10 @@ export default function DashboardCreateMenu() {
                 }}
               >
                 <span style={{ fontSize: 22 }}>{item.icon}</span>
-
                 <span>
                   <strong style={{ display: "block", fontSize: 14 }}>
                     {item.name}
                   </strong>
-
                   <span style={{ fontSize: 12, color: "#78847e" }}>
                     {item.description}
                   </span>
