@@ -7,7 +7,6 @@ import { createClient } from "../../lib/supabase/client";
 type InventoryItem = {
   id: string;
   household_id: string;
-  area_id: string | null;
   name: string;
   category: string | null;
   brand: string | null;
@@ -20,11 +19,6 @@ type InventoryItem = {
   created_at: string;
 };
 
-type Area = {
-  id: string;
-  name: string;
-};
-
 type Transaction = {
   id: string;
   inventory_id: string;
@@ -34,6 +28,13 @@ type Transaction = {
   notes: string | null;
   created_at: string;
 };
+
+const categories = [
+  "Personal Care",
+  "Cleaning Supplies",
+  "Daily & Paper Essentials",
+  "Food",
+];
 
 const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -86,7 +87,6 @@ export default function HouseholdPage() {
   const [userId, setUserId] = useState("");
 
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
-  const [areas, setAreas] = useState<Area[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   const [activeTab, setActiveTab] = useState<
@@ -108,7 +108,6 @@ export default function HouseholdPage() {
   const [currentStock, setCurrentStock] = useState("0");
   const [lowThreshold, setLowThreshold] = useState("0");
   const [targetStock, setTargetStock] = useState("0");
-  const [areaId, setAreaId] = useState("");
   const [notes, setNotes] = useState("");
 
   async function loadData() {
@@ -142,35 +141,25 @@ export default function HouseholdPage() {
     const id = membership.household_id;
     setHouseholdId(id);
 
-    const [inventoryResult, areaResult, transactionResult] =
-      await Promise.all([
-        supabase
-          .from("household_inventory")
-          .select("*")
-          .eq("household_id", id)
-          .eq("is_active", true)
-          .order("name"),
+    const [inventoryResult, transactionResult] = await Promise.all([
+      supabase
+        .from("household_inventory")
+        .select("*")
+        .eq("household_id", id)
+        .eq("is_active", true)
+        .order("name"),
 
-        supabase
-          .from("household_areas")
-          .select("id, name")
-          .eq("household_id", id)
-          .eq("is_active", true)
-          .order("sort_order"),
-
-        supabase
-          .from("household_inventory_transactions")
-          .select("*")
-          .eq("household_id", id)
-          .order("created_at", { ascending: false }),
-      ]);
+      supabase
+        .from("household_inventory_transactions")
+        .select("*")
+        .eq("household_id", id)
+        .order("created_at", { ascending: false }),
+    ]);
 
     if (inventoryResult.error) throw inventoryResult.error;
-    if (areaResult.error) throw areaResult.error;
     if (transactionResult.error) throw transactionResult.error;
 
     setInventory(inventoryResult.data || []);
-    setAreas(areaResult.data || []);
     setTransactions(transactionResult.data || []);
   }
 
@@ -212,8 +201,6 @@ export default function HouseholdPage() {
     [inventory]
   );
 
-  const totalItems = inventory.length;
-
   const resetForm = () => {
     setName("");
     setCategory("");
@@ -222,7 +209,6 @@ export default function HouseholdPage() {
     setCurrentStock("0");
     setLowThreshold("0");
     setTargetStock("0");
-    setAreaId("");
     setNotes("");
     setEditingItem(null);
     setFormOpen(false);
@@ -237,7 +223,6 @@ export default function HouseholdPage() {
     setCurrentStock(String(item.current_stock));
     setLowThreshold(String(item.low_stock_threshold));
     setTargetStock(String(item.target_stock));
-    setAreaId(item.area_id || "");
     setNotes(item.notes || "");
     setFormOpen(true);
   }
@@ -245,7 +230,7 @@ export default function HouseholdPage() {
   async function handleSaveItem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!name.trim() || !householdId) return;
+    if (!name.trim() || !category || !householdId) return;
 
     const current = Number(currentStock);
     const threshold = Number(lowThreshold);
@@ -272,9 +257,9 @@ export default function HouseholdPage() {
 
       const values = {
         household_id: householdId,
-        area_id: areaId || null,
+        area_id: null,
         name: name.trim(),
-        category: category.trim() || null,
+        category,
         brand: brand.trim() || null,
         unit: unit.trim() || "pcs",
         current_stock: current,
@@ -433,6 +418,7 @@ export default function HouseholdPage() {
       if (updateError) throw updateError;
 
       await loadData();
+
       setNotice(
         type === "purchase"
           ? `${item.name} stock updated after purchase.`
@@ -456,8 +442,6 @@ export default function HouseholdPage() {
       Number(item.target_stock) - Number(item.current_stock)
     );
 
-    const area = areas.find((area) => area.id === item.area_id);
-
     return (
       <div
         key={item.id}
@@ -477,7 +461,7 @@ export default function HouseholdPage() {
           </strong>
 
           <p style={{ margin: "5px 0", color: "#82776c", fontSize: 12 }}>
-            {[item.brand, item.category, area?.name]
+            {[item.brand, item.category]
               .filter(Boolean)
               .join(" · ") || "Household item"}
           </p>
@@ -535,23 +519,12 @@ export default function HouseholdPage() {
   return (
     <main className="settings-page">
       <a
-  href="/"
-  style={{
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 16,
-    padding: "8px 14px",
-    borderRadius: 10,
-    background: "#e8eee9",
-    color: "#526d61",
-    textDecoration: "none",
-    fontSize: 13,
-    fontWeight: 600,
-  }}
->
-  ← Dashboard
-</a>
+        href="/"
+        className="back-link"
+        style={{ marginBottom: 16, display: "inline-block" }}
+      >
+        ← Dashboard
+      </a>
 
       <p className="eyebrow">PERSONAL & HOME MANAGEMENT</p>
       <h1>Household</h1>
@@ -665,7 +638,7 @@ export default function HouseholdPage() {
                 <div style={{ background: "#f3eee3", padding: 14, borderRadius: 12 }}>
                   <p className="eyebrow">TOTAL ITEMS</p>
                   <h2 style={{ margin: "5px 0", color: "#a58b61" }}>
-                    {totalItems}
+                    {inventory.length}
                   </h2>
                 </div>
 
@@ -708,13 +681,20 @@ export default function HouseholdPage() {
                   </div>
 
                   <div>
-                    <label style={labelStyle}>Category</label>
-                    <input
+                    <label style={labelStyle}>Category *</label>
+                    <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      placeholder="e.g. Groceries"
+                      required
                       style={inputStyle}
-                    />
+                    >
+                      <option value="">Select Category</option>
+                      {categories.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
@@ -725,22 +705,6 @@ export default function HouseholdPage() {
                       placeholder="Optional"
                       style={inputStyle}
                     />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Storage Area</label>
-                    <select
-                      value={areaId}
-                      onChange={(e) => setAreaId(e.target.value)}
-                      style={inputStyle}
-                    >
-                      <option value="">Not specified</option>
-                      {areas.map((area) => (
-                        <option key={area.id} value={area.id}>
-                          {area.name}
-                        </option>
-                      ))}
-                    </select>
                   </div>
 
                   <div>
@@ -952,33 +916,33 @@ export default function HouseholdPage() {
           )}
         </>
       )}
-    <button
-  type="button"
-  aria-label="Back to top"
-  title="Back to Top"
-  onClick={() =>
-    window.scrollTo({ top: 0, behavior: "smooth" })
-  }
-  style={{
-    position: "fixed",
-    right: 24,
-    bottom: 24,
-    zIndex: 900,
-    width: 48,
-    height: 48,
-    borderRadius: "50%",
-    border: "none",
-    background: "#b66e4e",
-    color: "#fff",
-    fontSize: 24,
-    fontWeight: 600,
-    cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
-  }}
->
-  ↑
-</button>
+
+      <button
+        type="button"
+        aria-label="Back to top"
+        title="Back to Top"
+        onClick={() =>
+          window.scrollTo({ top: 0, behavior: "smooth" })
+        }
+        style={{
+          position: "fixed",
+          right: 24,
+          bottom: 24,
+          zIndex: 900,
+          width: 48,
+          height: 48,
+          borderRadius: "50%",
+          border: "none",
+          background: "#b66e4e",
+          color: "#fff",
+          fontSize: 24,
+          fontWeight: 600,
+          cursor: "pointer",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
+        }}
+      >
+        ↑
+      </button>
     </main>
   );
 }
-
