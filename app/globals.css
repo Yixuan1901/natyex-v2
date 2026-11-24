@@ -1,3 +1,6 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
 :root {
   --background: #f7f6f0;
   --foreground: #34433e;
@@ -12,11 +15,23 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  font-family: 'Poppins', sans-serif;
+}
+
+body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 400;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 a {
@@ -46,10 +61,55 @@ a {
   color: var(--primary);
 }
 
+.topbar nav {
+  gap: 20px;
+}
+
 .topbar nav a,
 .back-link {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.topbar nav a:hover,
+.back-link:hover {
+  color: var(--primary);
+}
+
+.topbar form {
+  margin: 0;
+}
+
+.topbar form button {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 19px;
+  background: #718b83;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  box-shadow: 0 3px 8px #718b8325;
+  transition: all 0.2s ease;
+}
+
+.topbar form button:hover {
+  background: #5d786f;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px #718b8335;
+}
+
+.topbar form button:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.topbar form button:focus-visible {
+  outline: 3px solid #a8c1b5;
+  outline-offset: 3px;
 }
 
 .welcome {
@@ -66,13 +126,16 @@ a {
 .welcome h1,
 .settings-page h1 {
   font-size: clamp(30px, 5vw, 44px);
+  font-weight: 700;
   margin: 12px 0;
+  letter-spacing: -1px;
 }
 
 .welcome > p:last-child,
 .settings-intro {
   color: var(--muted);
   line-height: 1.7;
+  font-size: 14px;
 }
 
 .module-grid {
@@ -105,14 +168,15 @@ a {
 .module-card h2,
 .settings-card h2 {
   font-size: 18px;
+  font-weight: 600;
   margin: 18px 0 8px;
 }
 
 .module-card p,
 .settings-card p {
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 .card-arrow {
@@ -120,7 +184,7 @@ a {
   margin-top: 12px;
   color: var(--primary);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 footer {
@@ -157,23 +221,6 @@ footer {
   font-size: 12px;
 }
 
-@media (max-width: 700px) {
-  .module-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .module-card {
-    padding: 18px;
-  }
-}
-
-@media (max-width: 450px) {
-  .module-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-
 /* ==============================
    NATYEX CALENDAR
    Slate / Dusty Blue
@@ -204,6 +251,7 @@ footer {
 .calendar-header h1 {
   margin: 10px 0;
   font-size: clamp(30px, 5vw, 42px);
+  font-weight: 700;
 }
 
 .calendar-intro {
@@ -470,6 +518,7 @@ footer {
 .calendar-form h2 {
   margin: 0 0 18px;
   font-size: 19px;
+  font-weight: 600;
 }
 
 .calendar-form label {
@@ -533,6 +582,16 @@ footer {
 
   .calendar-event-title {
     font-size: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  .module-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .module-card {
+    padding: 18px;
   }
 }
 
@@ -601,3 +660,8 @@ footer {
   }
 }
 
+@media (max-width: 450px) {
+  .module-grid {
+    grid-template-columns: 1fr;
+  }
+}
