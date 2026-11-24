@@ -49,6 +49,15 @@ const owners: Owner[] = ["Yi Xuan", "Fer", "NATYEX", "Household"];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const eventTypes = ["Personal", "Work", "Finance", "Family", "Social", "Other"];
 
+const colors: Record<string, string> = {
+  Personal: "#B69B83",
+  Work: "#8296AC",
+  Finance: "#8CA58B",
+  Family: "#B5A58D",
+  Social: "#A3A58A",
+  Other: "#9A9DA5",
+};
+
 function dateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -100,8 +109,11 @@ export default function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [ownerFilter, setOwnerFilter] = useState("All Events");
   const [typeFilter, setTypeFilter] = useState("All Types");
-  const [events, setEvents] = useState(initialEvents);
+  const [events, setEvents] = useState<CalendarEvent[]>(initialEvents);
+
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+
   const [newTitle, setNewTitle] = useState("");
   const [newDate, setNewDate] = useState(dateKey(new Date()));
   const [newOwner, setNewOwner] = useState<Owner>("Household");
@@ -140,35 +152,64 @@ export default function CalendarPage() {
     setCurrentDate(next);
   }
 
-  function addEvent(event: React.FormEvent<HTMLFormElement>) {
+  function resetForm() {
+    setNewTitle("");
+    setNewDate(dateKey(new Date()));
+    setNewOwner("Household");
+    setNewType("Personal");
+    setNewTime("");
+    setEditingId(null);
+    setShowForm(false);
+  }
+
+  function startEditing(event: CalendarEvent) {
+    setEditingId(event.id);
+    setNewTitle(event.title);
+    setNewDate(event.date);
+    setNewOwner(event.owner);
+    setNewType(event.type);
+    setNewTime(event.time || "");
+    setShowForm(true);
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function saveEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     if (!newTitle.trim() || !newDate) return;
 
-    const colors: Record<string, string> = {
-      Personal: "#B69B83",
-      Work: "#8296AC",
-      Finance: "#8CA58B",
-      Family: "#B5A58D",
-      Social: "#A3A58A",
-      Other: "#9A9DA5",
+    const updatedEvent: CalendarEvent = {
+      id: editingId ?? Date.now(),
+      title: newTitle.trim(),
+      date: newDate,
+      time: newTime || undefined,
+      owner: newOwner,
+      type: newType,
+      color: colors[newType] || colors.Other,
     };
 
-    setEvents((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        title: newTitle.trim(),
-        date: newDate,
-        time: newTime || undefined,
-        owner: newOwner,
-        type: newType,
-        color: colors[newType] || colors.Other,
-      },
-    ]);
+    if (editingId !== null) {
+      setEvents((current) =>
+        current.map((item) =>
+          item.id === editingId ? updatedEvent : item
+        )
+      );
+    } else {
+      setEvents((current) => [...current, updatedEvent]);
+    }
 
-    setNewTitle("");
-    setNewTime("");
-    setShowForm(false);
+    resetForm();
+  }
+
+  function deleteEvent(id: number) {
+    if (!window.confirm("Delete this event?")) return;
+
+    setEvents((current) => current.filter((event) => event.id !== id));
+
+    if (editingId === id) {
+      resetForm();
+    }
   }
 
   function eventsForDay(day: Date) {
@@ -188,7 +229,14 @@ export default function CalendarPage() {
 
         <button
           className="calendar-primary-button"
-          onClick={() => setShowForm((open) => !open)}
+          onClick={() => {
+            if (showForm) {
+              resetForm();
+            } else {
+              setEditingId(null);
+              setShowForm(true);
+            }
+          }}
           type="button"
         >
           {showForm ? "Close" : "+ Add Event"}
@@ -196,8 +244,8 @@ export default function CalendarPage() {
       </header>
 
       {showForm && (
-        <form className="calendar-form" onSubmit={addEvent}>
-          <h2>New Event</h2>
+        <form className="calendar-form" onSubmit={saveEvent}>
+          <h2>{editingId !== null ? "Edit Event" : "New Event"}</h2>
 
           <label>
             Event title
@@ -258,12 +306,13 @@ export default function CalendarPage() {
             <button
               className="calendar-secondary-button"
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={resetForm}
             >
-              Cancel
+              Cancel Editing
             </button>
+
             <button className="calendar-primary-button" type="submit">
-              Save Event
+              {editingId !== null ? "Save Changes" : "Save Event"}
             </button>
           </div>
         </form>
@@ -393,12 +442,54 @@ export default function CalendarPage() {
                           {event.time}
                         </span>
                       )}
+
                       <span className="calendar-event-title">
                         {event.title}
                       </span>
+
                       <span className="calendar-event-owner">
                         {event.owner}
                       </span>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "6px",
+                          marginTop: "6px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => startEditing(event)}
+                          style={{
+                            border: "1px solid #9ba99f",
+                            borderRadius: "6px",
+                            padding: "3px 8px",
+                            fontSize: "11px",
+                            cursor: "pointer",
+                            background: "#ffffff",
+                            color: "#34433e",
+                          }}
+                        >
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => deleteEvent(event.id)}
+                          style={{
+                            border: "1px solid #c99b91",
+                            borderRadius: "6px",
+                            padding: "3px 8px",
+                            fontSize: "11px",
+                            cursor: "pointer",
+                            background: "#ffffff",
+                            color: "#9b5145",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
