@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "../lib/supabase/server";
 import { signOut } from "./actions";
+import DashboardCreateMenu from "./dashboard-create-menu";
 
 const modules = [
   {
@@ -92,10 +93,23 @@ export default async function Home() {
         </nav>
       </header>
 
-      <section className="welcome">
-        <p className="eyebrow">YOUR PERSONAL SPACE</p>
-        <h1>Welcome to NATYEX</h1>
-        <p>{user.email}</p>
+      <section
+        className="welcome"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 20,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <p className="eyebrow">YOUR PERSONAL SPACE</p>
+          <h1>Welcome to NATYEX</h1>
+          <p>{user.email}</p>
+        </div>
+
+        <DashboardCreateMenu />
       </section>
 
       <section className="module-grid">
