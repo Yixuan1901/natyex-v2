@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -469,6 +470,7 @@ export default function CalendarPage() {
     [supabase, authUserId]
   );
 
+  // Fixed: create fresh recurrence rows without copying the old database ID.
   const extendNeverEndingSeries = useCallback(
     async (rows: DbRow[]) => {
       const groups = new Map<string, DbRow[]>();
@@ -535,18 +537,43 @@ export default function CalendarPage() {
         while (nextDate <= limit && safety < 20000) {
           const date = dateKey(nextDate);
 
-          inserts.push({
-            ...template,
-            id: undefined,
+          // Explicitly construct a new database row.
+          // Do not include id, created_at or updated_at.
+          const newRow: DbRow = {
+            household_id: template.household_id,
+            title: template.title,
+            description: template.description,
+            event_type: template.event_type,
             start_date: date,
             end_date:
               duration > 0
                 ? dateKey(addDays(nextDate, duration))
                 : null,
+            start_time: template.start_time,
+            end_time: template.end_time,
+            is_all_day: template.is_all_day,
+            location: template.location,
+            reminder_enabled: template.reminder_enabled,
+            reminder_lead_days: template.reminder_lead_days,
+            status: "active",
+            notes: template.notes,
+            created_by: template.created_by,
+            category_id: template.category_id,
+            event_scope: template.event_scope,
+            belongs_to: template.belongs_to,
+            calendar_owner: template.calendar_owner,
+            recurrence_series_id: template.recurrence_series_id,
+            recurrence_frequency: template.recurrence_frequency,
+            recurrence_interval: template.recurrence_interval,
+            recurrence_end_date: null,
             recurrence_instance_date: date,
-            created_at: undefined,
-            updated_at: undefined,
-          });
+            is_public_holiday: template.is_public_holiday,
+            holiday_key: template.holiday_key,
+            holiday_original_title: template.holiday_original_title,
+            holiday_original_date: template.holiday_original_date,
+          };
+
+          inserts.push(newRow);
 
           nextDate = nextOccurrence(
             nextDate,
