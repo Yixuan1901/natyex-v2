@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -109,6 +108,12 @@ export default function HouseholdPage() {
   const [lowThreshold, setLowThreshold] = useState("0");
   const [targetStock, setTargetStock] = useState("0");
   const [notes, setNotes] = useState("");
+
+  const [editingTransaction, setEditingTransaction] =
+    useState<Transaction | null>(null);
+  const [transactionQuantity, setTransactionQuantity] = useState("");
+  const [transactionPrice, setTransactionPrice] = useState("");
+  const [transactionNotes, setTransactionNotes] = useState("");
 
   async function loadData() {
     const supabase = createClient();
@@ -377,6 +382,9 @@ export default function HouseholdPage() {
       }
     }
 
+    const noteText = window.prompt("Notes (optional):", "");
+    if (noteText === null) return;
+
     try {
       setError("");
       setNotice("");
@@ -401,6 +409,7 @@ export default function HouseholdPage() {
           transaction_type: type,
           quantity,
           unit_price: price,
+          notes: noteText.trim() || null,
           created_by: userId,
         });
 
@@ -433,6 +442,137 @@ export default function HouseholdPage() {
     }
   }
 
+  function openTransactionEdit(transaction: Transaction) {
+    if (transaction.transaction_type === "adjustment") return;
+
+    setEditingTransaction(transaction);
+    setTransactionQuantity(String(transaction.quantity));
+    setTransactionPrice(
+      transaction.unit_price === null
+        ? ""
+        : String(transaction.unit_price)
+    );
+    setTransactionNotes(transaction.notes || "");
+    setError("");
+    setNotice("");
+  }
+
+  function cancelTransactionEdit() {
+    setEditingTransaction(null);
+    setTransactionQuantity("");
+    setTransactionPrice("");
+    setTransactionNotes("");
+  }
+
+  async function saveTransactionEdit(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (!editingTransaction) return;
+
+    const quantity = Number(transactionQuantity);
+    const price =
+      transactionPrice.trim() === ""
+        ? null
+        : Number(transactionPrice);
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError("Quantity must be greater than 0.");
+      return;
+    }
+
+    if (
+      price !== null &&
+      (!Number.isFinite(price) || price < 0)
+    ) {
+      setError("Please enter a valid unit price.");
+      return;
+    }
+
+    if (
+      editingTransaction.transaction_type === "consumption" &&
+      price !== null
+    ) {
+      setError("Consumption records cannot have a purchase price.");
+      return;
+    }
+
+    const item = inventory.find(
+      (entry) => entry.id === editingTransaction.inventory_id
+    );
+
+    if (!item) {
+      setError("The inventory item for this transaction could not be found.");
+      return;
+    }
+
+    const oldQuantity = Number(editingTransaction.quantity);
+    const oldEffect =
+      editingTransaction.transaction_type === "purchase"
+        ? oldQuantity
+        : -oldQuantity;
+
+    const newEffect =
+      editingTransaction.transaction_type === "purchase"
+        ? quantity
+        : -quantity;
+
+    const nextStock =
+      Number(item.current_stock) - oldEffect + newEffect;
+
+    if (nextStock < 0) {
+      setError("This change would make your stock negative.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setNotice("");
+
+      const supabase = createClient();
+
+      const { error: transactionError } = await supabase
+        .from("household_inventory_transactions")
+        .update({
+          quantity,
+          unit_price:
+            editingTransaction.transaction_type === "purchase"
+              ? price
+              : null,
+          notes: transactionNotes.trim() || null,
+        })
+        .eq("id", editingTransaction.id)
+        .eq("household_id", householdId);
+
+      if (transactionError) throw transactionError;
+
+      const { error: stockError } = await supabase
+        .from("household_inventory")
+        .update({
+          current_stock: nextStock,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id)
+        .eq("household_id", householdId);
+
+      if (stockError) throw stockError;
+
+      await loadData();
+      cancelTransactionEdit();
+      setNotice("Stock history updated and inventory recalculated.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update stock history."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function renderInventoryItem(item: InventoryItem) {
     const isLow =
       Number(item.current_stock) <= Number(item.low_stock_threshold);
@@ -440,6 +580,12 @@ export default function HouseholdPage() {
     const toBuy = Math.max(
       0,
       Number(item.target_stock) - Number(item.current_stock)
+    );
+
+    const lastPurchase = transactions.find(
+      (transaction) =>
+        transaction.inventory_id === item.id &&
+        transaction.transaction_type === "purchase"
     );
 
     return (
@@ -471,6 +617,20 @@ export default function HouseholdPage() {
             {" · "}Low at {item.low_stock_threshold} {item.unit}
             {" · "}Target {item.target_stock} {item.unit}
           </div>
+
+          <p style={{ margin: "6px 0 0", color: "#82776c", fontSize: 12 }}>
+            Last Bought Price:{" "}
+            <strong style={{ color: "#51483f" }}>
+              {!lastPurchase
+                ? "—"
+                : lastPurchase.unit_price === null
+                  ? "Price not recorded"
+                  : `RM ${Number(lastPurchase.unit_price).toFixed(2)} / ${item.unit}`}
+            </strong>
+            {lastPurchase && (
+              <span> · {formatDate(lastPurchase.created_at)}</span>
+            )}
+          </p>
 
           {isLow && (
             <p style={{ margin: "6px 0 0", color: "#a66d42", fontSize: 12 }}>
@@ -862,8 +1022,85 @@ export default function HouseholdPage() {
             <section className="settings-card">
               <h2>Stock History</h2>
               <p style={{ color: "#82776c", fontSize: 13 }}>
-                Recorded purchases and consumption.
+                Recorded purchases and consumption. You can edit purchase and consumption records.
               </p>
+
+              {editingTransaction && (
+                <form
+                  onSubmit={saveTransactionEdit}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                    gap: 12,
+                    margin: "18px 0",
+                    padding: 16,
+                    borderRadius: 12,
+                    background: "#faf8f4",
+                  }}
+                >
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <h3 style={{ margin: 0 }}>
+                      Edit {editingTransaction.transaction_type === "purchase" ? "Purchase" : "Consumption"}
+                    </h3>
+                  </div>
+
+                  <div>
+                    <label style={labelStyle}>Quantity *</label>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                      value={transactionQuantity}
+                      onChange={(e) => setTransactionQuantity(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  {editingTransaction.transaction_type === "purchase" && (
+                    <div>
+                      <label style={labelStyle}>Unit Price (RM)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={transactionPrice}
+                        onChange={(e) => setTransactionPrice(e.target.value)}
+                        placeholder="Leave blank if unknown"
+                        style={inputStyle}
+                      />
+                    </div>
+                  )}
+
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label style={labelStyle}>Notes</label>
+                    <input
+                      value={transactionNotes}
+                      onChange={(e) => setTransactionNotes(e.target.value)}
+                      placeholder="Optional notes"
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8 }}>
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      style={primaryButton}
+                    >
+                      {saving ? "Saving..." : "Save Changes"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={cancelTransactionEdit}
+                      style={secondaryButton}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {transactions.length === 0 ? (
                 <p style={{ color: "#82776c" }}>
@@ -888,13 +1125,18 @@ export default function HouseholdPage() {
                         borderBottom: "1px solid #eee9e1",
                       }}
                     >
-                      <div>
+                      <div style={{ flex: 1, minWidth: 160 }}>
                         <strong style={{ color: "#51483f" }}>
                           {item?.name || "Inventory item"}
                         </strong>
                         <p style={{ margin: "4px 0", color: "#82776c", fontSize: 12 }}>
                           {transaction.transaction_type} · {formatDate(transaction.created_at)}
                         </p>
+                        {transaction.notes && (
+                          <p style={{ margin: "4px 0", color: "#82776c", fontSize: 12 }}>
+                            {transaction.notes}
+                          </p>
+                        )}
                       </div>
 
                       <div style={{ textAlign: "right" }}>
@@ -906,6 +1148,20 @@ export default function HouseholdPage() {
                           <p style={{ margin: "4px 0 0", color: "#82776c", fontSize: 12 }}>
                             RM {Number(transaction.unit_price).toFixed(2)} / unit
                           </p>
+                        )}
+                        {transaction.transaction_type !== "adjustment" && (
+                          <button
+                            type="button"
+                            onClick={() => openTransactionEdit(transaction)}
+                            style={{
+                              ...secondaryButton,
+                              marginTop: 7,
+                              padding: "6px 10px",
+                              fontSize: 12,
+                            }}
+                          >
+                            Edit
+                          </button>
                         )}
                       </div>
                     </div>
