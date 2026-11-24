@@ -4,13 +4,48 @@
 import { useState } from "react";
 
 const createOptions = [
-  { name: "Finance", description: "Add a financial record", icon: "💰", href: "/finance" },
-  { name: "Calendar", description: "Add an event or appointment", icon: "🗓️", href: "/calendar" },
-  { name: "Household", description: "Add a household record", icon: "🏠", href: "/household" },
-  { name: "Shopping", description: "Add a shopping item", icon: "🛒", href: "/shopping" },
-  { name: "MBTS", description: "Add an MBTS record", icon: "📚", href: "/mbts" },
-  { name: "Hot Wheels", description: "Add to your collection", icon: "🏎️", href: "/hot-wheels" },
-  { name: "Goals", description: "Add a goal or milestone", icon: "🎯", href: "/goals" },
+  {
+    name: "Finance",
+    description: "Add a financial record",
+    icon: "💰",
+    href: "/finance",
+  },
+  {
+    name: "Calendar",
+    description: "Add an event or appointment",
+    icon: "🗓️",
+    href: "/calendar",
+  },
+  {
+    name: "Household",
+    description: "Add a household record",
+    icon: "🏠",
+    href: "/household",
+  },
+  {
+    name: "Shopping",
+    description: "Add a shopping item",
+    icon: "🛒",
+    href: "/shopping",
+  },
+  {
+    name: "MBTS",
+    description: "Add an MBTS record",
+    icon: "📚",
+    href: "/mbts",
+  },
+  {
+    name: "Hot Wheels",
+    description: "Add to your collection",
+    icon: "🏎️",
+    href: "/hot-wheels?tab=collection&create=1",
+  },
+  {
+    name: "Goals",
+    description: "Add a goal or milestone",
+    icon: "🎯",
+    href: "/goals",
+  },
 ];
 
 export default function DashboardCreateMenu() {
