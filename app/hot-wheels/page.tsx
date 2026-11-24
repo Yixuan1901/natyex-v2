@@ -204,33 +204,7 @@ const fieldDefinitions: Record<TabId, Field[]> = {
     },
     { name: "notes", label: "Notes", type: "textarea" },
   ],
-  purchases: [
-    { name: "model_id", label: "Model", type: "select", required: true },
-    { name: "purchase_date", label: "Purchase Date", type: "date" },
-    {
-      name: "quantity",
-      label: "Quantity",
-      type: "number",
-      min: 1,
-      step: "1",
-    },
-    {
-      name: "unit_price",
-      label: "Unit Price (RM)",
-      type: "number",
-      min: 0,
-      step: "0.01",
-    },
-    {
-      name: "total_amount",
-      label: "Total Amount (RM)",
-      type: "number",
-      min: 0,
-      step: "0.01",
-    },
-    { name: "seller", label: "Seller", placeholder: "e.g. Toy shop, online seller" },
-    { name: "notes", label: "Notes", type: "textarea" },
-  ],
+  purchases: [],
 };
 
 function money(value: unknown) {
@@ -247,10 +221,6 @@ function getDefaultValues(tab: TabId): Record<string, string> {
       values[field.name] = tab === "collection" ? "owned" : "want";
     } else if (field.name === "item_purpose") {
       values[field.name] = "own_collection";
-    } else if (field.name === "quantity") {
-      values[field.name] = "1";
-    } else if (field.name === "unit_price" || field.name === "total_amount") {
-      values[field.name] = "0";
     } else {
       values[field.name] = "";
     }
@@ -308,10 +278,8 @@ export default function HotWheelsPage() {
     const id = membership.household_id;
     setHouseholdId(id);
 
-    const tables = Object.entries(tableNames);
-
     const results = await Promise.all(
-      tables.map(async ([key, table]) => {
+      Object.entries(tableNames).map(async ([key, table]) => {
         const { data: rows, error: queryError } = await supabase
           .from(table)
           .select("*")
@@ -358,7 +326,7 @@ export default function HotWheelsPage() {
       const tab = requestedTab as TabId;
       setActiveTab(tab);
 
-      if (create === "1") {
+      if (create === "1" && tab !== "purchases") {
         setFormValues(getDefaultValues(tab));
         setEditingId(null);
         setFormOpen(true);
@@ -376,8 +344,6 @@ export default function HotWheelsPage() {
     .filter((item) => item.status !== "sold")
     .reduce((sum, item) => sum + Number(item.estimated_value || 0), 0);
 
-  // Purchases is the spending ledger. Collection purchase prices are used
-  // for individual item profit/loss and are not added again here.
   const totalSpent = data.purchases.reduce(
     (sum, item) => sum + Number(item.total_amount || 0),
     0
@@ -443,16 +409,11 @@ export default function HotWheelsPage() {
         ? seriesName(data.models.find((item) => item.id === row.model_id)?.series_id)
         : "";
 
-      const searchable = [
-        ...Object.values(row),
-        relatedModel,
-        relatedSeries,
-      ]
+      return [...Object.values(row), relatedModel, relatedSeries]
         .filter((value) => value !== null && value !== undefined)
         .join(" ")
-        .toLowerCase();
-
-      return searchable.includes(term);
+        .toLowerCase()
+        .includes(term);
     });
   }, [
     data,
@@ -521,11 +482,7 @@ export default function HotWheelsPage() {
 
       const rawValue = formValues[field.name] ?? "";
 
-      if (
-        field.name === "quantity" ||
-        field.name === "model_year" ||
-        field.name === "series_year"
-      ) {
+      if (["quantity", "model_year", "series_year"].includes(field.name)) {
         payload[field.name] = rawValue === "" ? null : Number(rawValue);
       } else if (
         [
@@ -542,15 +499,6 @@ export default function HotWheelsPage() {
         payload[field.name] = rawValue.trim() === "" ? null : rawValue.trim();
       }
     });
-
-    if (activeTab === "purchases") {
-      const quantity = Number(payload.quantity || 1);
-      const unitPrice = Number(payload.unit_price || 0);
-
-      if (!formValues.total_amount || formValues.total_amount === "0") {
-        payload.total_amount = quantity * unitPrice;
-      }
-    }
 
     if (activeTab === "collection" && !formValues.condition) {
       payload.condition = "very_good";
@@ -629,6 +577,29 @@ export default function HotWheelsPage() {
     return newModel;
   }
 
+  async function createLinkedPurchase(collectionPayload: Row, modelId: string) {
+    const supabase = createClient();
+    const price = Number(collectionPayload.purchase_price || 0);
+
+    const { data: purchase, error: purchaseError } = await supabase
+      .from("hot_wheels_purchases")
+      .insert({
+        household_id: householdId,
+        model_id: modelId,
+        purchase_date: collectionPayload.purchase_date || null,
+        quantity: 1,
+        unit_price: price,
+        total_amount: price,
+        seller: collectionPayload.buy_from || null,
+        notes: collectionPayload.notes || null,
+      })
+      .select("*")
+      .single();
+
+    if (purchaseError) throw purchaseError;
+    return purchase;
+  }
+
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -669,16 +640,9 @@ export default function HotWheelsPage() {
 
     const payload = buildPayload();
 
-    if (activeTab === "purchases" && (!payload.quantity || payload.quantity <= 0)) {
-      setError("Quantity must be greater than zero.");
-      return;
-    }
-
     const nonNegativeFields = [
       "purchase_price",
       "estimated_value",
-      "unit_price",
-      "total_amount",
       "target_price",
       "selling_price",
     ];
@@ -695,6 +659,8 @@ export default function HotWheelsPage() {
       setError("");
       setNotice("");
 
+      const supabase = createClient();
+
       if (activeTab === "collection" || activeTab === "wishlist") {
         const matchedModel = await findOrCreateModel(
           formValues.model_name,
@@ -703,45 +669,115 @@ export default function HotWheelsPage() {
         payload.model_id = matchedModel.id;
       }
 
-      const supabase = createClient();
-      let result;
+      if (activeTab === "collection") {
+        if (editingId) {
+          const existingItem = data.collection.find((item) => item.id === editingId);
+          let purchaseId = existingItem?.purchase_id || null;
 
-      if (editingId) {
-        const updatePayload = { ...payload };
+          if (purchaseId) {
+            const price = Number(payload.purchase_price || 0);
+            const { error: purchaseUpdateError } = await supabase
+              .from("hot_wheels_purchases")
+              .update({
+                model_id: payload.model_id,
+                purchase_date: payload.purchase_date || null,
+                quantity: 1,
+                unit_price: price,
+                total_amount: price,
+                seller: payload.buy_from || null,
+                notes: payload.notes || null,
+              })
+              .eq("id", purchaseId)
+              .eq("household_id", householdId);
 
-        if (activeTab !== "purchases") {
-          updatePayload.updated_at = new Date().toISOString();
+            if (purchaseUpdateError) throw purchaseUpdateError;
+          } else {
+            const newPurchase = await createLinkedPurchase(payload, payload.model_id);
+            purchaseId = newPurchase.id;
+            payload.purchase_id = purchaseId;
+          }
+
+          payload.updated_at = new Date().toISOString();
+
+          const { data: updatedItem, error: updateError } = await supabase
+            .from("hot_wheels_collection_items")
+            .update(payload)
+            .eq("id", editingId)
+            .eq("household_id", householdId)
+            .select("*")
+            .single();
+
+          if (updateError) throw updateError;
+
+          setData((previous) => ({
+            ...previous,
+            collection: previous.collection.map((item) =>
+              item.id === editingId ? updatedItem : item
+            ),
+          }));
+        } else {
+          const newPurchase = await createLinkedPurchase(payload, payload.model_id);
+
+          const { data: newItem, error: insertError } = await supabase
+            .from("hot_wheels_collection_items")
+            .insert({
+              ...payload,
+              purchase_id: newPurchase.id,
+            })
+            .select("*")
+            .single();
+
+          if (insertError) {
+            await supabase
+              .from("hot_wheels_purchases")
+              .delete()
+              .eq("id", newPurchase.id)
+              .eq("household_id", householdId);
+
+            throw insertError;
+          }
+
+          setData((previous) => ({
+            ...previous,
+            collection: [newItem, ...previous.collection],
+            purchases: [newPurchase, ...previous.purchases],
+          }));
+        }
+      } else {
+        let result;
+
+        if (editingId) {
+          result = await supabase
+            .from(tableNames[activeTab])
+            .update({ ...payload, updated_at: new Date().toISOString() })
+            .eq("id", editingId)
+            .eq("household_id", householdId)
+            .select("*")
+            .single();
+        } else {
+          result = await supabase
+            .from(tableNames[activeTab])
+            .insert(payload)
+            .select("*")
+            .single();
         }
 
-        result = await supabase
-          .from(tableNames[activeTab])
-          .update(updatePayload)
-          .eq("id", editingId)
-          .eq("household_id", householdId)
-          .select("*")
-          .single();
-      } else {
-        result = await supabase
-          .from(tableNames[activeTab])
-          .insert(payload)
-          .select("*")
-          .single();
+        if (result.error) throw result.error;
+
+        setData((previous) => {
+          const currentRows = previous[activeTab] || [];
+          const updatedRows = editingId
+            ? currentRows.map((row) => row.id === editingId ? result.data : row)
+            : [result.data, ...currentRows];
+
+          return { ...previous, [activeTab]: updatedRows };
+        });
       }
 
-      if (result.error) throw result.error;
-
-      setData((previous) => {
-        const currentRows = previous[activeTab] || [];
-        const updatedRows = editingId
-          ? currentRows.map((row) => row.id === editingId ? result.data : row)
-          : [result.data, ...currentRows];
-
-        return { ...previous, [activeTab]: updatedRows };
-      });
-
+      await loadData();
       setFormOpen(false);
       setEditingId(null);
-      setNotice(editingId ? "Record updated successfully." : "Record added successfully.");
+      setNotice(editingId ? "Record updated successfully." : "Record added successfully. Purchase linked automatically.");
     } catch (err) {
       console.error("Hot Wheels save error:", err);
       setError(err instanceof Error ? err.message : "Unable to save this record.");
@@ -751,6 +787,11 @@ export default function HotWheelsPage() {
   }
 
   async function handleDelete(row: Row) {
+    if (activeTab === "purchases") {
+      setError("Purchases are linked to My Collection. Delete the item from My Collection instead.");
+      return;
+    }
+
     const title = row.model_name || modelName(row.model_id);
 
     if (!window.confirm(`Delete "${title}"? This action cannot be undone.`)) return;
@@ -760,6 +801,17 @@ export default function HotWheelsPage() {
       setNotice("");
 
       const supabase = createClient();
+
+      if (activeTab === "collection" && row.purchase_id) {
+        const { error: purchaseDeleteError } = await supabase
+          .from("hot_wheels_purchases")
+          .delete()
+          .eq("id", row.purchase_id)
+          .eq("household_id", householdId);
+
+        if (purchaseDeleteError) throw purchaseDeleteError;
+      }
+
       const { error: deleteError } = await supabase
         .from(tableNames[activeTab])
         .delete()
@@ -771,12 +823,19 @@ export default function HotWheelsPage() {
       setData((previous) => ({
         ...previous,
         [activeTab]: previous[activeTab].filter((item) => item.id !== row.id),
+        ...(activeTab === "collection" && row.purchase_id
+          ? {
+              purchases: previous.purchases.filter(
+                (item) => item.id !== row.purchase_id
+              ),
+            }
+          : {}),
       }));
 
       setNotice("Record deleted successfully.");
     } catch (err) {
       console.error("Hot Wheels delete error:", err);
-      setError("Unable to delete this record. It may still be linked to another record.");
+      setError(err instanceof Error ? err.message : "Unable to delete this record.");
     }
   }
 
@@ -788,13 +847,6 @@ export default function HotWheelsPage() {
       options = data.series.map((item) => ({
         value: item.id,
         label: `${item.series_name}${item.series_year ? ` (${item.series_year})` : ""}`,
-      }));
-    }
-
-    if (field.name === "model_id") {
-      options = data.models.map((item) => ({
-        value: item.id,
-        label: item.model_name,
       }));
     }
 
@@ -826,13 +878,11 @@ export default function HotWheelsPage() {
             style={inputStyle}
           >
             <option value="">
-              {field.name === "model_id"
-                ? "Select a model"
-                : field.name === "series_id"
-                  ? "No Series"
-                  : field.name === "buy_from"
-                    ? "Select where you bought it"
-                    : "Select an option"}
+              {field.name === "series_id"
+                ? "No Series"
+                : field.name === "buy_from"
+                  ? "Select where you bought it"
+                  : "Select an option"}
             </option>
             {options.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -889,14 +939,17 @@ export default function HotWheelsPage() {
       ];
     } else if (activeTab === "purchases") {
       const model = data.models.find((item) => item.id === row.model_id);
+      const linkedItem = data.collection.find((item) => item.purchase_id === row.id);
+
       title = modelName(row.model_id);
       details = [
         `Series: ${model?.series_id ? seriesName(model.series_id) : "—"}`,
         `Purchase Date: ${row.purchase_date || "—"}`,
-        `Quantity: ${row.quantity || "—"}`,
+        "Quantity: 1",
         `Unit Price: ${money(row.unit_price)}`,
         `Total: ${money(row.total_amount)}`,
         `Seller: ${row.seller || "—"}`,
+        linkedItem ? "Linked to My Collection" : "Legacy purchase record",
       ];
     } else {
       title = modelName(row.model_id);
@@ -907,7 +960,9 @@ export default function HotWheelsPage() {
       ];
     }
 
-    if (row.notes && (activeTab === "collection" || activeTab === "purchases" || activeTab === "wishlist")) {
+    if (row.notes && activeTab !== "wishlist") {
+      details.push(`Notes: ${row.notes}`);
+    } else if (row.notes && activeTab === "wishlist") {
       details.push(`Notes: ${row.notes}`);
     }
 
@@ -922,21 +977,23 @@ export default function HotWheelsPage() {
         }}>
           <div style={{ flex: "1 1 220px", minWidth: 0 }}>
             <h2 style={{ marginTop: 0 }}>{title}</h2>
-            {details.filter(Boolean).map((detail, index) => (
+            {details.map((detail, index) => (
               <p key={`${row.id}-${index}`} style={{ margin: "7px 0" }}>{detail}</p>
             ))}
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" onClick={() => openEditForm(row)} style={secondaryButton}>Edit</button>
-            <button
-              type="button"
-              onClick={() => handleDelete(row)}
-              style={{ ...secondaryButton, color: "#a3483d", borderColor: "#e8c9c3" }}
-            >
-              Delete
-            </button>
-          </div>
+          {activeTab !== "purchases" && (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" onClick={() => openEditForm(row)} style={secondaryButton}>Edit</button>
+              <button
+                type="button"
+                onClick={() => handleDelete(row)}
+                style={{ ...secondaryButton, color: "#a3483d", borderColor: "#e8c9c3" }}
+              >
+                Delete
+              </button>
+            </div>
+          )}
         </div>
       </article>
     );
@@ -1056,7 +1113,13 @@ export default function HotWheelsPage() {
               <h2 style={{ margin: 0 }}>
                 {sections.find((section) => section.id === activeTab)?.label}
               </h2>
-              <button type="button" onClick={openAddForm} style={primaryButton}>+ Add New</button>
+              {activeTab !== "purchases" ? (
+                <button type="button" onClick={openAddForm} style={primaryButton}>+ Add New</button>
+              ) : (
+                <p style={{ margin: 0, color: "#82776c", fontSize: 13 }}>
+                  Purchases are automatically recorded from My Collection.
+                </p>
+              )}
             </div>
 
             {activeTab === "purchases" && (
@@ -1159,7 +1222,8 @@ export default function HotWheelsPage() {
 
                 {activeTab === "collection" && (
                   <p style={{ color: "#82776c", fontSize: 13 }}>
-                    For sold items, select Sold and enter the Selling Date and Selling Price to calculate Profit / Loss.
+                    Saving this item will automatically create one linked Purchase record (Quantity: 1).
+                    For sold items, enter the Selling Date and Selling Price to calculate Profit / Loss.
                   </p>
                 )}
 
