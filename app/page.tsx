@@ -1,28 +1,91 @@
+
 import { redirect } from "next/navigation";
 import { createClient } from "../lib/supabase/server";
 import { signOut } from "./actions";
 
 const modules = [
-  { name: "Personal & Home", description: "Manage your personal life and household", icon: "🏡", href: "/personal" },
-  { name: "Finance", description: "Shared finances and financial records", icon: "💰", href: "/finance" },
-  { name: "Calendar", description: "Events, appointments and schedules", icon: "🗓️", href: "/calendar" },
-  { name: "Shopping", description: "Shopping lists and household stock", icon: "🛒", href: "/shopping" },
-  { name: "Goals", description: "Track your goals and milestones", icon: "🎯", href: "/goals" },
-  { name: "Work Management", description: "Manage projects, teams and work", icon: "💼", href: "/work" },
+  {
+    name: "Dashboard",
+    description: "Your personal overview and daily hub",
+    icon: "🏡",
+    href: "/",
+    theme: "dashboard",
+  },
+  {
+    name: "Finance",
+    description: "Shared finances and financial records",
+    icon: "💰",
+    href: "/finance",
+    theme: "finance",
+  },
+  {
+    name: "Calendar",
+    description: "Events, appointments and schedules",
+    icon: "🗓️",
+    href: "/calendar",
+    theme: "calendar",
+  },
+  {
+    name: "Household",
+    description: "Manage your home and household routines",
+    icon: "🏠",
+    href: "/household",
+    theme: "household",
+  },
+  {
+    name: "Shopping",
+    description: "Shopping lists and household stock",
+    icon: "🛒",
+    href: "/shopping",
+    theme: "shopping",
+  },
+  {
+    name: "MBTS",
+    description: "Manage your MBTS activities and records",
+    icon: "📚",
+    href: "/mbts",
+    theme: "mbts",
+  },
+  {
+    name: "Hot Wheels",
+    description: "Manage your Hot Wheels collection",
+    icon: "🏎️",
+    href: "/hot-wheels",
+    theme: "hot-wheels",
+  },
+  {
+    name: "Goals",
+    description: "Track your goals and milestones",
+    icon: "🎯",
+    href: "/goals",
+    theme: "goals",
+  },
 ];
 
 export default async function Home() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
 
   return (
     <main className="dashboard">
       <header className="topbar">
-        <a className="brand" href="/">NATYEX</a>
-        <nav style={{ display: "flex", gap: 20, alignItems: "center" }}>
+        <a className="brand" href="/">
+          NATYEX
+        </a>
+
+        <nav
+          style={{
+            display: "flex",
+            gap: 20,
+            alignItems: "center",
+          }}
+        >
           <a href="/settings">Settings</a>
+
           <form action={signOut}>
             <button type="submit">Sign Out</button>
           </form>
@@ -37,7 +100,11 @@ export default async function Home() {
 
       <section className="module-grid">
         {modules.map((item) => (
-          <a className="module-card" href={item.href} key={item.name}>
+          <a
+            className={`module-card module-${item.theme}`}
+            href={item.href}
+            key={item.name}
+          >
             <span className="module-icon">{item.icon}</span>
             <h2>{item.name}</h2>
             <p>{item.description}</p>
