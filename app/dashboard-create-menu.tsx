@@ -57,6 +57,7 @@ export default function DashboardCreateMenu() {
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
+        aria-haspopup="true"
         style={{
           border: "none",
           borderRadius: 12,
@@ -76,27 +77,18 @@ export default function DashboardCreateMenu() {
       {isOpen && (
         <>
           <div
+            className="create-menu-backdrop"
             onClick={() => setIsOpen(false)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 10,
-            }}
           />
 
           <div
+            className="create-menu-panel"
             style={{
-              position: "absolute",
-              top: "calc(100% + 10px)",
-              right: 0,
-              width: 280,
-              maxWidth: "calc(100vw - 40px)",
               padding: 10,
               borderRadius: 16,
               background: "#ffffff",
               border: "1px solid #e6e7df",
               boxShadow: "0 12px 32px rgba(52, 67, 62, 0.14)",
-              zIndex: 11,
             }}
           >
             <p
@@ -127,10 +119,12 @@ export default function DashboardCreateMenu() {
                 }}
               >
                 <span style={{ fontSize: 22 }}>{item.icon}</span>
+
                 <span>
                   <strong style={{ display: "block", fontSize: 14 }}>
                     {item.name}
                   </strong>
+
                   <span style={{ fontSize: 12, color: "#78847e" }}>
                     {item.description}
                   </span>
