@@ -535,12 +535,23 @@ export default function HouseholdPage() {
   return (
     <main className="settings-page">
       <a
-        href="/"
-        className="back-link"
-        style={{ marginBottom: 16, display: "inline-block" }}
-      >
-        ← Dashboard
-      </a>
+  href="/"
+  style={{
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 16,
+    padding: "8px 14px",
+    borderRadius: 10,
+    background: "#e8eee9",
+    color: "#526d61",
+    textDecoration: "none",
+    fontSize: 13,
+    fontWeight: 600,
+  }}
+>
+  ← Dashboard
+</a>
 
       <p className="eyebrow">PERSONAL & HOME MANAGEMENT</p>
       <h1>Household</h1>
@@ -941,6 +952,32 @@ export default function HouseholdPage() {
           )}
         </>
       )}
+    <button
+  type="button"
+  aria-label="Back to top"
+  title="Back to Top"
+  onClick={() =>
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+  style={{
+    position: "fixed",
+    right: 24,
+    bottom: 24,
+    zIndex: 900,
+    width: 48,
+    height: 48,
+    borderRadius: "50%",
+    border: "none",
+    background: "#b66e4e",
+    color: "#fff",
+    fontSize: 24,
+    fontWeight: 600,
+    cursor: "pointer",
+    boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
+  }}
+>
+  ↑
+</button>
     </main>
   );
 }
