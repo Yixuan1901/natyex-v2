@@ -206,7 +206,24 @@ export default function HotWheelsPage() {
 
   return (
     <main className="settings-page">
-      <a className="back-link" href="/">← Back to Home</a>
+      <a
+  href="/"
+  style={{
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 16,
+    padding: "8px 14px",
+    borderRadius: 10,
+    background: "#e8eee9",
+    color: "#526d61",
+    textDecoration: "none",
+    fontSize: 13,
+    fontWeight: 600,
+  }}
+>
+  ← Dashboard
+</a>
 
       <p className="eyebrow">HOT WHEELS COLLECTION</p>
       <h1>Hot Wheels</h1>
