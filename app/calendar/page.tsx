@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -11,6 +10,7 @@ type Frequency = "" | "daily" | "weekly" | "monthly" | "yearly";
 type CalendarEvent = {
   id: string;
   title: string;
+  description: string;
   date: string;
   endDate: string;
   time: string;
@@ -24,13 +24,29 @@ type CalendarEvent = {
   recurrenceFrequency: Frequency;
   recurrenceInterval: number;
   recurrenceEndDate: string;
+  isPublicHoliday: boolean;
+  holidayKey: string | null;
+  holidayOriginalTitle: string;
+  holidayOriginalDate: string;
 };
 
+type DbRow = Record<string, any>;
+
 const HOUSEHOLD_ID = "f78251f9-0f56-4b91-8477-cab4ea0d2862";
+const FER_MEMBER_ID = "d012b3db-15c7-4719-a65e-7a349be031aa";
 
 const owners: Owner[] = ["Yi Xuan", "Fer", "NATYEX", "Household"];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const eventTypes = ["Personal", "Work", "Finance", "Family", "Social", "Other"];
+
+const eventTypes = [
+  "Personal",
+  "Work",
+  "Finance",
+  "Family",
+  "Social",
+  "Other",
+  "Public Holiday",
+];
 
 const colors: Record<string, string> = {
   Personal: "#B69B83",
@@ -39,6 +55,21 @@ const colors: Record<string, string> = {
   Family: "#B5A58D",
   Social: "#A3A58A",
   Other: "#9A9DA5",
+  "Public Holiday": "#C58F82",
+};
+
+const ownerToDb: Record<Owner, string> = {
+  "Yi Xuan": "yi_xuan",
+  Fer: "fer",
+  NATYEX: "natyex",
+  Household: "household",
+};
+
+const dbToOwner: Record<string, Owner> = {
+  yi_xuan: "Yi Xuan",
+  fer: "Fer",
+  natyex: "NATYEX",
+  household: "Household",
 };
 
 function dateKey(date: Date) {
@@ -50,7 +81,7 @@ function dateKey(date: Date) {
 }
 
 function parseDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, day);
 }
 
@@ -115,6 +146,23 @@ function nextOccurrence(
   }
 }
 
+function recurrenceHorizon(frequency: Frequency) {
+  const today = new Date();
+
+  switch (frequency) {
+    case "daily":
+      return addYearsSafely(today, 2);
+    case "weekly":
+      return addYearsSafely(today, 10);
+    case "monthly":
+      return addYearsSafely(today, 50);
+    case "yearly":
+      return addYearsSafely(today, 100);
+    default:
+      return today;
+  }
+}
+
 function generateOccurrenceDates(
   startDate: string,
   frequency: Frequency,
@@ -124,12 +172,9 @@ function generateOccurrenceDates(
   if (!frequency) return [startDate];
 
   const start = parseDate(startDate);
-
-  // Never Ends: generate through two years from today.
-  // Until Date: generate through the selected end date.
   const limit = endDate
     ? parseDate(endDate)
-    : addYearsSafely(new Date(), 2);
+    : recurrenceHorizon(frequency);
 
   const dates: string[] = [];
   let current = start;
@@ -177,42 +222,50 @@ function formatFullDate(date: Date) {
   });
 }
 
-function mapDatabaseEvent(row: any): CalendarEvent {
-  const ownerMap: Record<string, Owner> = {
-    yi_xuan: "Yi Xuan",
-    fer: "Fer",
-    natyex: "NATYEX",
-    household: "Household",
-  };
-
+function mapDatabaseEvent(row: DbRow): CalendarEvent {
   return {
     id: row.id,
-    title: row.title,
-    date: row.start_date,
-    endDate: row.end_date || "",
+    title: row.title || "",
+    description: row.description || "",
+    date: String(row.start_date).slice(0, 10),
+    endDate: row.end_date ? String(row.end_date).slice(0, 10) : "",
     time: row.start_time?.slice(0, 5) || "",
     endTime: row.end_time?.slice(0, 5) || "",
-    owner: ownerMap[row.calendar_owner] || "Household",
+    owner: dbToOwner[row.calendar_owner] || "Household",
     type: row.event_type || "Other",
     color: colors[row.event_type] || colors.Other,
-    eventScope: row.event_scope,
-    belongsTo: row.belongs_to,
-    recurrenceSeriesId: row.recurrence_series_id,
+    eventScope: row.event_scope || "both",
+    belongsTo: row.belongs_to || null,
+    recurrenceSeriesId: row.recurrence_series_id || null,
     recurrenceFrequency: row.recurrence_frequency || "",
     recurrenceInterval: row.recurrence_interval || 1,
     recurrenceEndDate: row.recurrence_end_date || "",
+    isPublicHoliday: row.is_public_holiday === true,
+    holidayKey: row.holiday_key || null,
+    holidayOriginalTitle: row.holiday_original_title || "",
+    holidayOriginalDate: row.holiday_original_date
+      ? String(row.holiday_original_date).slice(0, 10)
+      : "",
   };
 }
 
-function ownerToDatabase(owner: Owner) {
-  const values: Record<Owner, string> = {
-    "Yi Xuan": "yi_xuan",
-    Fer: "fer",
-    NATYEX: "natyex",
-    Household: "household",
-  };
+function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
-  return values[owner];
+function getHolidayRecords(payload: any): any[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.holidays)) return payload.holidays;
+  if (Array.isArray(payload?.data?.holidays)) {
+    return payload.data.holidays;
+  }
+  return [];
 }
 
 export default function CalendarPage() {
@@ -220,30 +273,301 @@ export default function CalendarPage() {
 
   const [view, setView] = useState<View>("Month");
   const [currentDate, setCurrentDate] = useState(() => new Date());
+
   const [ownerFilter, setOwnerFilter] = useState("All Events");
   const [typeFilter, setTypeFilter] = useState("All Types");
+
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [errorMessage, setErrorMessage] = useState("");
+  const [holidayMessage, setHolidayMessage] = useState("");
 
   const [authUserId, setAuthUserId] = useState("");
   const [memberId, setMemberId] = useState("");
 
   const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [newDate, setNewDate] = useState(dateKey(new Date()));
   const [newEndDate, setNewEndDate] = useState("");
+
   const [newOwner, setNewOwner] = useState<Owner>("Household");
   const [newType, setNewType] = useState("Personal");
+
   const [newTime, setNewTime] = useState("");
   const [newEndTime, setNewEndTime] = useState("");
 
   const [newFrequency, setNewFrequency] = useState<Frequency>("");
   const [newInterval, setNewInterval] = useState(1);
   const [newRecurrenceEnd, setNewRecurrenceEnd] = useState("");
+
+  const [editingHoliday, setEditingHoliday] = useState(false);
+
+  const buildDatabaseRow = useCallback(
+    (
+      date: string,
+      seriesId: string | null,
+      recurrence: Frequency,
+      recurrenceEnd: string | null,
+      interval: number,
+      shiftedEndDate?: string
+    ) => {
+      const personal =
+        newOwner === "Yi Xuan" || newOwner === "Fer";
+
+      return {
+        household_id: HOUSEHOLD_ID,
+        title: newTitle.trim(),
+        description: newDescription.trim() || null,
+        event_type: newType,
+        start_date: date,
+        end_date: shiftedEndDate ?? (newEndDate || null),
+        start_time: newTime || null,
+        end_time: newEndTime || null,
+        is_all_day: !newTime,
+        calendar_owner: ownerToDb[newOwner],
+        event_scope: personal ? "personal" : "both",
+        belongs_to: personal
+          ? newOwner === "Yi Xuan"
+            ? memberId
+            : FER_MEMBER_ID
+          : null,
+        recurrence_series_id: seriesId,
+        recurrence_frequency: recurrence || null,
+        recurrence_interval: interval,
+        recurrence_end_date: recurrenceEnd,
+        recurrence_instance_date: seriesId ? date : null,
+        status: "active",
+        created_by: authUserId,
+      };
+    },
+    [
+      newTitle,
+      newDescription,
+      newType,
+      newEndDate,
+      newTime,
+      newEndTime,
+      newOwner,
+      memberId,
+      authUserId,
+    ]
+  );
+
+  const syncPublicHolidays = useCallback(
+    async (year: number) => {
+      if (!authUserId) return;
+
+      try {
+        const response = await fetch(
+          `https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}&state=PNG`
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to retrieve public holidays.");
+        }
+
+        const payload = await response.json();
+        const records = getHolidayRecords(payload);
+
+        if (records.length === 0) {
+          setHolidayMessage(
+            `No public holiday records were returned for ${year}.`
+          );
+          return;
+        }
+
+        const { data: existing, error: existingError } =
+          await supabase
+            .from("calendar_events")
+            .select("holiday_key")
+            .eq("household_id", HOUSEHOLD_ID)
+            .eq("is_public_holiday", true);
+
+        if (existingError) throw existingError;
+
+        const existingKeys = new Set(
+          (existing || [])
+            .map((item: DbRow) => item.holiday_key)
+            .filter(Boolean)
+        );
+
+        const rows: DbRow[] = [];
+
+        for (const record of records) {
+          const dateValue = String(record.date || "").slice(0, 10);
+
+          const title = String(
+            record.holiday_name ||
+              record.name ||
+              record.title ||
+              record.localName ||
+              ""
+          ).trim();
+
+          if (
+            !/^\d{4}-\d{2}-\d{2}$/.test(dateValue) ||
+            !title
+          ) {
+            continue;
+          }
+
+          const key = `png-${dateValue}-${slugify(title)}`;
+
+          if (existingKeys.has(key)) continue;
+
+          rows.push({
+            household_id: HOUSEHOLD_ID,
+            title,
+            description: "Penang public holiday",
+            event_type: "Public Holiday",
+            start_date: dateValue,
+            end_date: null,
+            start_time: null,
+            end_time: null,
+            is_all_day: true,
+            calendar_owner: "household",
+            event_scope: "both",
+            belongs_to: null,
+            recurrence_series_id: null,
+            recurrence_frequency: null,
+            recurrence_interval: 1,
+            recurrence_end_date: null,
+            recurrence_instance_date: null,
+            status: "active",
+            created_by: authUserId,
+            is_public_holiday: true,
+            holiday_key: key,
+            holiday_original_title: title,
+            holiday_original_date: dateValue,
+          });
+        }
+
+        if (rows.length > 0) {
+          const { error } = await supabase
+            .from("calendar_events")
+            .insert(rows);
+
+          if (error) throw error;
+        }
+
+        setHolidayMessage(
+          `Penang public holidays ${year} are synchronised.`
+        );
+      } catch (error: any) {
+        setHolidayMessage(
+          error?.message ||
+            "Public holiday synchronisation failed."
+        );
+      }
+    },
+    [supabase, authUserId]
+  );
+
+  const extendNeverEndingSeries = useCallback(
+    async (rows: DbRow[]) => {
+      const groups = new Map<string, DbRow[]>();
+
+      for (const row of rows) {
+        if (
+          row.recurrence_series_id &&
+          row.recurrence_frequency &&
+          !row.recurrence_end_date &&
+          row.status === "active"
+        ) {
+          const group =
+            groups.get(row.recurrence_series_id) || [];
+
+          group.push(row);
+          groups.set(row.recurrence_series_id, group);
+        }
+      }
+
+      for (const [, seriesRows] of groups) {
+        const template = seriesRows[0];
+
+        const frequency =
+          template.recurrence_frequency as Frequency;
+
+        const interval = Math.max(
+          1,
+          Number(template.recurrence_interval) || 1
+        );
+
+        const lastDate = seriesRows
+          .map((row) => String(row.start_date).slice(0, 10))
+          .sort()
+          .at(-1);
+
+        if (!lastDate) continue;
+
+        const limit = recurrenceHorizon(frequency);
+
+        let nextDate = nextOccurrence(
+          parseDate(lastDate),
+          frequency,
+          interval
+        );
+
+        const originalStart = parseDate(
+          String(template.start_date).slice(0, 10)
+        );
+
+        const originalEnd = template.end_date
+          ? parseDate(String(template.end_date).slice(0, 10))
+          : null;
+
+        const duration = originalEnd
+          ? Math.round(
+              (originalEnd.getTime() - originalStart.getTime()) /
+                86400000
+            )
+          : 0;
+
+        const inserts: DbRow[] = [];
+        let safety = 0;
+
+        while (nextDate <= limit && safety < 20000) {
+          const date = dateKey(nextDate);
+
+          inserts.push({
+            ...template,
+            id: undefined,
+            start_date: date,
+            end_date:
+              duration > 0
+                ? dateKey(addDays(nextDate, duration))
+                : null,
+            recurrence_instance_date: date,
+            created_at: undefined,
+            updated_at: undefined,
+          });
+
+          nextDate = nextOccurrence(
+            nextDate,
+            frequency,
+            interval
+          );
+
+          safety += 1;
+        }
+
+        for (let index = 0; index < inserts.length; index += 500) {
+          const { error } = await supabase
+            .from("calendar_events")
+            .insert(inserts.slice(index, index + 500));
+
+          if (error) throw error;
+        }
+      }
+    },
+    [supabase]
+  );
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -280,10 +604,33 @@ export default function CalendarPage() {
 
     setMemberId(member.id);
 
+    const { data: allRows, error: rowsError } = await supabase
+      .from("calendar_events")
+      .select("*")
+      .eq("household_id", HOUSEHOLD_ID)
+      .order("start_date", { ascending: true });
+
+    if (rowsError) {
+      setErrorMessage(rowsError.message);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      await extendNeverEndingSeries(allRows || []);
+    } catch (error: any) {
+      setErrorMessage(
+        `Recurring events could not be extended: ${
+          error?.message || "Unknown error"
+        }`
+      );
+    }
+
     const { data, error } = await supabase
       .from("calendar_events")
       .select("*")
       .eq("household_id", HOUSEHOLD_ID)
+      .eq("status", "active")
       .order("start_date", { ascending: true });
 
     if (error) {
@@ -294,20 +641,47 @@ export default function CalendarPage() {
 
     setEvents((data || []).map(mapDatabaseEvent));
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, extendNeverEndingSeries]);
 
   useEffect(() => {
     loadEvents();
   }, [loadEvents]);
 
+  useEffect(() => {
+    if (!authUserId) return;
+
+    let cancelled = false;
+
+    async function syncAndReload() {
+      await syncPublicHolidays(currentDate.getFullYear());
+
+      if (!cancelled) {
+        await loadEvents();
+      }
+    }
+
+    syncAndReload();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authUserId,
+    currentDate.getFullYear(),
+    syncPublicHolidays,
+    loadEvents,
+  ]);
+
   const filteredEvents = useMemo(
     () =>
       events.filter((event) => {
         const ownerMatches =
-          ownerFilter === "All Events" || event.owner === ownerFilter;
+          ownerFilter === "All Events" ||
+          event.owner === ownerFilter;
 
         const typeMatches =
-          typeFilter === "All Types" || event.type === typeFilter;
+          typeFilter === "All Types" ||
+          event.type === typeFilter;
 
         return ownerMatches && typeMatches;
       }),
@@ -329,15 +703,24 @@ export default function CalendarPage() {
   function navigate(direction: number) {
     const next = new Date(currentDate);
 
-    if (view === "Month") next.setMonth(next.getMonth() + direction);
-    if (view === "Week") next.setDate(next.getDate() + direction * 7);
-    if (view === "Day") next.setDate(next.getDate() + direction);
+    if (view === "Month") {
+      next.setMonth(next.getMonth() + direction);
+    }
+
+    if (view === "Week") {
+      next.setDate(next.getDate() + direction * 7);
+    }
+
+    if (view === "Day") {
+      next.setDate(next.getDate() + direction);
+    }
 
     setCurrentDate(next);
   }
 
   function resetForm() {
     setNewTitle("");
+    setNewDescription("");
     setNewDate(dateKey(new Date()));
     setNewEndDate("");
     setNewOwner("Household");
@@ -348,61 +731,30 @@ export default function CalendarPage() {
     setNewInterval(1);
     setNewRecurrenceEnd("");
     setEditingId(null);
+    setEditingHoliday(false);
     setShowForm(false);
     setErrorMessage("");
   }
 
   function startEditing(event: CalendarEvent) {
     setEditingId(event.id);
+    setEditingHoliday(event.isPublicHoliday);
+
     setNewTitle(event.title);
+    setNewDescription(event.description);
     setNewDate(event.date);
     setNewEndDate(event.endDate);
     setNewOwner(event.owner);
     setNewType(event.type);
     setNewTime(event.time);
     setNewEndTime(event.endTime);
+
     setNewFrequency(event.recurrenceFrequency);
     setNewInterval(event.recurrenceInterval);
     setNewRecurrenceEnd(event.recurrenceEndDate);
+
     setShowForm(true);
-
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function buildDatabaseRow(
-    date: string,
-    seriesId: string | null,
-    recurrence: Frequency,
-    recurrenceEnd: string | null,
-    interval: number
-  ) {
-    const personal =
-      newOwner === "Yi Xuan" || newOwner === "Fer";
-
-    return {
-      household_id: HOUSEHOLD_ID,
-      title: newTitle.trim(),
-      event_type: newType,
-      start_date: date,
-      end_date: newEndDate || null,
-      start_time: newTime || null,
-      end_time: newEndTime || null,
-      is_all_day: !newTime,
-      calendar_owner: ownerToDatabase(newOwner),
-      event_scope: personal ? "personal" : "both",
-      belongs_to: personal
-        ? newOwner === "Yi Xuan"
-          ? memberId
-          : "d012b3db-15c7-4719-a65e-7a349be031aa"
-        : null,
-      recurrence_series_id: seriesId,
-      recurrence_frequency: recurrence || null,
-      recurrence_interval: interval,
-      recurrence_end_date: recurrenceEnd,
-      recurrence_instance_date: seriesId ? date : null,
-      status: "active",
-      created_by: authUserId,
-    };
   }
 
   async function insertRecurringSeries(
@@ -412,6 +764,23 @@ export default function CalendarPage() {
     interval: number,
     recurrenceEnd: string
   ) {
+    if (!frequency) {
+      const row = buildDatabaseRow(
+        startDate,
+        null,
+        "",
+        null,
+        1
+      );
+
+      const { error } = await supabase
+        .from("calendar_events")
+        .insert(row);
+
+      if (error) throw error;
+      return;
+    }
+
     const dates = generateOccurrenceDates(
       startDate,
       frequency,
@@ -419,27 +788,119 @@ export default function CalendarPage() {
       recurrenceEnd
     );
 
-    const rows = dates.map((date) =>
-      buildDatabaseRow(
+    const originalStart = parseDate(newDate);
+    const originalEnd = newEndDate
+      ? parseDate(newEndDate)
+      : null;
+
+    const duration = originalEnd
+      ? Math.round(
+          (originalEnd.getTime() - originalStart.getTime()) /
+            86400000
+        )
+      : 0;
+
+    const rows = dates.map((date) => {
+      const shiftedEnd =
+        duration > 0
+          ? dateKey(addDays(parseDate(date), duration))
+          : undefined;
+
+      return buildDatabaseRow(
         date,
         seriesId,
         frequency,
         recurrenceEnd || null,
-        interval
-      )
-    );
+        interval,
+        shiftedEnd
+      );
+    });
+
+    for (let index = 0; index < rows.length; index += 500) {
+      const { error } = await supabase
+        .from("calendar_events")
+        .insert(rows.slice(index, index + 500));
+
+      if (error) throw error;
+    }
+  }
+
+  async function saveHoliday() {
+    if (!editingId) return;
+
+    const personal =
+      newOwner === "Yi Xuan" || newOwner === "Fer";
 
     const { error } = await supabase
       .from("calendar_events")
-      .insert(rows);
+      .update({
+        title: newTitle.trim(),
+        description: newDescription.trim() || null,
+        event_type: "Public Holiday",
+        start_date: newDate,
+        end_date: newEndDate || null,
+        calendar_owner: ownerToDb[newOwner],
+        event_scope: personal ? "personal" : "both",
+        belongs_to: personal
+          ? newOwner === "Yi Xuan"
+            ? memberId
+            : FER_MEMBER_ID
+          : null,
+        is_all_day: true,
+        start_time: null,
+        end_time: null,
+      })
+      .eq("id", editingId)
+      .eq("is_public_holiday", true);
 
     if (error) throw error;
+
+    await loadEvents();
+    resetForm();
+  }
+
+  async function resetHoliday(event: CalendarEvent) {
+    if (!event.isPublicHoliday) return;
+
+    if (
+      !window.confirm(
+        "Restore this public holiday to its original details?"
+      )
+    ) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from("calendar_events")
+      .update({
+        title: event.holidayOriginalTitle,
+        start_date: event.holidayOriginalDate,
+        end_date: null,
+        description: "Penang public holiday",
+        event_type: "Public Holiday",
+        calendar_owner: "household",
+        event_scope: "both",
+        belongs_to: null,
+        is_all_day: true,
+        start_time: null,
+        end_time: null,
+        status: "active",
+      })
+      .eq("id", event.id)
+      .eq("is_public_holiday", true);
+
+    if (error) {
+      setErrorMessage(error.message);
+      return;
+    }
+
+    await loadEvents();
   }
 
   async function saveEvent(
-    event: React.FormEvent<HTMLFormElement>
+    formEvent: React.FormEvent<HTMLFormElement>
   ) {
-    event.preventDefault();
+    formEvent.preventDefault();
 
     if (!newTitle.trim() || !newDate) return;
 
@@ -468,6 +929,11 @@ export default function CalendarPage() {
     setErrorMessage("");
 
     try {
+      if (editingHoliday) {
+        await saveHoliday();
+        return;
+      }
+
       if (!editingId) {
         if (newFrequency) {
           const seriesId = crypto.randomUUID();
@@ -527,9 +993,11 @@ export default function CalendarPage() {
           );
 
           if (!choice || !["1", "2", "3"].includes(choice)) {
-            setSaving(false);
             return;
           }
+
+          const frequency =
+            newFrequency || selectedEvent.recurrenceFrequency;
 
           if (choice === "1") {
             const row = buildDatabaseRow(
@@ -560,7 +1028,7 @@ export default function CalendarPage() {
             await insertRecurringSeries(
               newDate,
               seriesId,
-              newFrequency || selectedEvent.recurrenceFrequency,
+              frequency,
               newInterval,
               newRecurrenceEnd
             );
@@ -585,7 +1053,7 @@ export default function CalendarPage() {
             await insertRecurringSeries(
               firstDate,
               seriesId,
-              newFrequency || selectedEvent.recurrenceFrequency,
+              frequency,
               newInterval,
               newRecurrenceEnd
             );
@@ -596,7 +1064,7 @@ export default function CalendarPage() {
       await loadEvents();
       resetForm();
     } catch (error: any) {
-      setErrorMessage(error.message || "Unable to save event.");
+      setErrorMessage(error?.message || "Unable to save event.");
     } finally {
       setSaving(false);
     }
@@ -606,7 +1074,15 @@ export default function CalendarPage() {
     if (!window.confirm("Delete this event?")) return;
 
     try {
-      if (event.recurrenceSeriesId) {
+      if (event.isPublicHoliday) {
+        const { error } = await supabase
+          .from("calendar_events")
+          .update({ status: "cancelled" })
+          .eq("id", event.id)
+          .eq("is_public_holiday", true);
+
+        if (error) throw error;
+      } else if (event.recurrenceSeriesId) {
         const choice = window.prompt(
           "Recurring event. Choose:\n1 = Only This Event\n2 = This and Following\n3 = All Events",
           "1"
@@ -643,7 +1119,7 @@ export default function CalendarPage() {
 
       await loadEvents();
     } catch (error: any) {
-      setErrorMessage(error.message || "Unable to delete event.");
+      setErrorMessage(error?.message || "Unable to delete event.");
     }
   }
 
@@ -660,7 +1136,9 @@ export default function CalendarPage() {
     <main className="calendar-page">
       <header className="calendar-header">
         <div>
-          <p className="calendar-eyebrow">NATYEX · PERSONAL & HOME</p>
+          <p className="calendar-eyebrow">
+            NATYEX · PERSONAL & HOME
+          </p>
           <h1>Calendar</h1>
           <p className="calendar-intro">
             Keep your life and household in sync.
@@ -674,6 +1152,7 @@ export default function CalendarPage() {
               resetForm();
             } else {
               setEditingId(null);
+              setEditingHoliday(false);
               setShowForm(true);
             }
           }}
@@ -692,17 +1171,57 @@ export default function CalendarPage() {
         </p>
       )}
 
+      {holidayMessage && (
+        <p
+          style={{
+            color: "#657d72",
+            fontSize: "13px",
+            margin: "8px 0 14px",
+          }}
+        >
+          {holidayMessage}
+        </p>
+      )}
+
       {showForm && (
         <form className="calendar-form" onSubmit={saveEvent}>
           <h2>{editingId ? "Edit Event" : "New Event"}</h2>
+
+          {editingHoliday && (
+            <p style={{ color: "#9b6e5d", fontSize: "13px" }}>
+              Penang Public Holiday
+            </p>
+          )}
 
           <label>
             Event title
             <input
               value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
+              onChange={(event) =>
+                setNewTitle(event.target.value)
+              }
               placeholder="Enter event name"
               required
+            />
+          </label>
+
+          <label>
+            Description / Remarks
+            <textarea
+              value={newDescription}
+              onChange={(event) =>
+                setNewDescription(event.target.value)
+              }
+              placeholder="Optional notes or remarks"
+              rows={3}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                border: "1px solid #d8ddd8",
+                borderRadius: "8px",
+                resize: "vertical",
+                font: "inherit",
+              }}
             />
           </label>
 
@@ -712,38 +1231,59 @@ export default function CalendarPage() {
               <input
                 type="date"
                 value={newDate}
-                onChange={(event) => setNewDate(event.target.value)}
+                onChange={(event) =>
+                  setNewDate(event.target.value)
+                }
                 required
               />
             </label>
 
             <label>
-              End Date <span className="calendar-optional">(optional)</span>
+              End Date{" "}
+              <span className="calendar-optional">
+                (optional)
+              </span>
               <input
                 type="date"
                 value={newEndDate}
                 min={newDate}
-                onChange={(event) => setNewEndDate(event.target.value)}
+                onChange={(event) =>
+                  setNewEndDate(event.target.value)
+                }
               />
             </label>
 
-            <label>
-              Start Time <span className="calendar-optional">(optional)</span>
-              <input
-                type="time"
-                value={newTime}
-                onChange={(event) => setNewTime(event.target.value)}
-              />
-            </label>
+            {!editingHoliday && (
+              <>
+                <label>
+                  Start Time{" "}
+                  <span className="calendar-optional">
+                    (optional)
+                  </span>
+                  <input
+                    type="time"
+                    value={newTime}
+                    onChange={(event) =>
+                      setNewTime(event.target.value)
+                    }
+                  />
+                </label>
 
-            <label>
-              End Time <span className="calendar-optional">(optional)</span>
-              <input
-                type="time"
-                value={newEndTime}
-                onChange={(event) => setNewEndTime(event.target.value)}
-              />
-            </label>
+                <label>
+                  End Time{" "}
+                  <span className="calendar-optional">
+                    (optional)
+                  </span>
+                  <input
+                    type="time"
+                    value={newEndTime}
+                    onChange={(event) =>
+                      setNewEndTime(event.target.value)
+                    }
+                  />
+                </label>
+              </>
+            )}
 
             <label>
               Belongs To
@@ -759,82 +1299,102 @@ export default function CalendarPage() {
               </select>
             </label>
 
-            <label>
-              Event Type
-              <select
-                value={newType}
-                onChange={(event) => setNewType(event.target.value)}
-              >
-                {eventTypes.map((type) => (
-                  <option key={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Repeat
-              <select
-                value={newFrequency}
-                onChange={(event) =>
-                  setNewFrequency(event.target.value as Frequency)
-                }
-              >
-                <option value="">Does not repeat</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
-              </select>
-            </label>
-
-            {newFrequency && (
+            {!editingHoliday && (
               <>
                 <label>
-                  Repeat every
-                  <input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={newInterval}
-                    onChange={(event) =>
-                      setNewInterval(
-                        Math.max(1, Number(event.target.value) || 1)
-                      )
-                    }
-                  />
-                </label>
-
-                <label>
-                  Ends
+                  Event Type
                   <select
-                    value={newRecurrenceEnd ? "date" : "never"}
+                    value={newType}
                     onChange={(event) =>
-                      setNewRecurrenceEnd(
-                        event.target.value === "never"
-                          ? ""
-                          : dateKey(
-                              addYearsSafely(parseDate(newDate), 1)
-                            )
-                      )
+                      setNewType(event.target.value)
                     }
                   >
-                    <option value="never">Never Ends</option>
-                    <option value="date">Until Date</option>
+                    {eventTypes
+                      .filter((type) => type !== "Public Holiday")
+                      .map((type) => (
+                        <option key={type}>{type}</option>
+                      ))}
                   </select>
                 </label>
 
-                {newRecurrenceEnd !== "" && (
-                  <label>
-                    Repeat Until
-                    <input
-                      type="date"
-                      min={newDate}
-                      value={newRecurrenceEnd}
-                      onChange={(event) =>
-                        setNewRecurrenceEnd(event.target.value)
-                      }
-                    />
-                  </label>
+                <label>
+                  Repeat
+                  <select
+                    value={newFrequency}
+                    onChange={(event) =>
+                      setNewFrequency(
+                        event.target.value as Frequency
+                      )
+                    }
+                  >
+                    <option value="">Does not repeat</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </label>
+
+                {newFrequency && (
+                  <>
+                    <label>
+                      Repeat every
+                      <input
+                        type="number"
+                        min="1"
+                        max="365"
+                        value={newInterval}
+                        onChange={(event) =>
+                          setNewInterval(
+                            Math.max(
+                              1,
+                              Number(event.target.value) || 1
+                            )
+                          )
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      Ends
+                      <select
+                        value={
+                          newRecurrenceEnd ? "date" : "never"
+                        }
+                        onChange={(event) =>
+                          setNewRecurrenceEnd(
+                            event.target.value === "never"
+                              ? ""
+                              : dateKey(
+                                  addYearsSafely(
+                                    parseDate(newDate),
+                                    1
+                                  )
+                                )
+                          )
+                        }
+                      >
+                        <option value="never">Never Ends</option>
+                        <option value="date">Until Date</option>
+                      </select>
+                    </label>
+
+                    {newRecurrenceEnd !== "" && (
+                      <label>
+                        Repeat Until
+                        <input
+                          type="date"
+                          min={newDate}
+                          value={newRecurrenceEnd}
+                          onChange={(event) =>
+                            setNewRecurrenceEnd(
+                              event.target.value
+                            )
+                          }
+                        />
+                      </label>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -885,7 +1445,9 @@ export default function CalendarPage() {
           <select
             className="calendar-select"
             value={typeFilter}
-            onChange={(event) => setTypeFilter(event.target.value)}
+            onChange={(event) =>
+              setTypeFilter(event.target.value)
+            }
             aria-label="Filter by event type"
           >
             <option>All Types</option>
@@ -895,16 +1457,18 @@ export default function CalendarPage() {
           </select>
 
           <div className="calendar-view-switch">
-            {(["Month", "Week", "Day"] as View[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={view === item ? "active" : ""}
-                onClick={() => setView(item)}
-              >
-                {item}
-              </button>
-            ))}
+            {(["Month", "Week", "Day"] as View[]).map(
+              (item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={view === item ? "active" : ""}
+                  onClick={() => setView(item)}
+                >
+                  {item}
+                </button>
+              )
+            )}
           </div>
         </div>
       </section>
@@ -927,6 +1491,7 @@ export default function CalendarPage() {
             >
               Today
             </button>
+
             <button
               type="button"
               aria-label="Previous"
@@ -934,6 +1499,7 @@ export default function CalendarPage() {
             >
               ←
             </button>
+
             <button
               type="button"
               aria-label="Next"
@@ -952,10 +1518,14 @@ export default function CalendarPage() {
           </div>
         )}
 
-        <div className={`calendar-grid calendar-grid-${view.toLowerCase()}`}>
+        <div
+          className={`calendar-grid calendar-grid-${view.toLowerCase()}`}
+        >
           {days.map((day) => {
             const dayEvents = eventsForDay(day);
-            const isToday = dateKey(day) === dateKey(new Date());
+            const isToday =
+              dateKey(day) === dateKey(new Date());
+
             const isCurrentMonth =
               day.getMonth() === currentDate.getMonth();
 
@@ -1007,9 +1577,24 @@ export default function CalendarPage() {
                         {event.owner}
                       </span>
 
+                      {event.description && (
+                        <span
+                          style={{
+                            display: "block",
+                            fontSize: "11px",
+                            marginTop: "3px",
+                            color: "#68736d",
+                            whiteSpace: "pre-wrap",
+                          }}
+                        >
+                          {event.description}
+                        </span>
+                      )}
+
                       <div
                         style={{
                           display: "flex",
+                          flexWrap: "wrap",
                           gap: "6px",
                           marginTop: "6px",
                         }}
@@ -1029,6 +1614,24 @@ export default function CalendarPage() {
                         >
                           Edit
                         </button>
+
+                        {event.isPublicHoliday && (
+                          <button
+                            type="button"
+                            onClick={() => resetHoliday(event)}
+                            style={{
+                              border: "1px solid #b9a58c",
+                              borderRadius: "6px",
+                              padding: "3px 8px",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                              background: "#ffffff",
+                              color: "#75634e",
+                            }}
+                          >
+                            Reset
+                          </button>
+                        )}
 
                         <button
                           type="button"
