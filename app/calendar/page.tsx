@@ -16,9 +16,7 @@ type CalendarEvent = {
   color: string;
 };
 
-const today = new Date();
-
-const sampleEvents: CalendarEvent[] = [
+const initialEvents: CalendarEvent[] = [
   {
     id: 1,
     title: "FGAC Prai Committee Meeting",
@@ -31,7 +29,7 @@ const sampleEvents: CalendarEvent[] = [
     id: 2,
     title: "Monthly Finance Review",
     date: "2026-11-25",
-    time: "10:00 AM",
+    time: "10:00",
     owner: "Household",
     type: "Finance",
     color: "#8CA58B",
@@ -40,7 +38,7 @@ const sampleEvents: CalendarEvent[] = [
     id: 3,
     title: "Personal Time",
     date: "2026-11-26",
-    time: "6:00 PM",
+    time: "18:00",
     owner: "Yi Xuan",
     type: "Personal",
     color: "#B69B83",
@@ -48,18 +46,14 @@ const sampleEvents: CalendarEvent[] = [
 ];
 
 const owners: Owner[] = ["Yi Xuan", "Fer", "NATYEX", "Household"];
-
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const eventTypes = ["Personal", "Work", "Finance", "Family", "Social", "Other"];
 
 function dateKey(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function sameDay(a: Date, b: Date) {
-  return dateKey(a) === dateKey(b);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getMonthDays(date: Date) {
@@ -67,9 +61,9 @@ function getMonthDays(date: Date) {
   const start = new Date(first);
   start.setDate(first.getDate() - first.getDay());
 
-  return Array.from({ length: 42 }, (_, i) => {
+  return Array.from({ length: 42 }, (_, index) => {
     const day = new Date(start);
-    day.setDate(start.getDate() + i);
+    day.setDate(start.getDate() + index);
     return day;
   });
 }
@@ -78,31 +72,50 @@ function getWeekDays(date: Date) {
   const start = new Date(date);
   start.setDate(date.getDate() - date.getDay());
 
-  return Array.from({ length: 7 }, (_, i) => {
+  return Array.from({ length: 7 }, (_, index) => {
     const day = new Date(start);
-    day.setDate(start.getDate() + i);
+    day.setDate(start.getDate() + index);
     return day;
+  });
+}
+
+function formatMonth(date: Date) {
+  return date.toLocaleDateString("en-MY", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function formatFullDate(date: Date) {
+  return date.toLocaleDateString("en-MY", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
   });
 }
 
 export default function CalendarPage() {
   const [view, setView] = useState<View>("Month");
-  const [currentDate, setCurrentDate] = useState(
-    new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  );
+  const [currentDate, setCurrentDate] = useState(() => new Date());
   const [ownerFilter, setOwnerFilter] = useState("All Events");
   const [typeFilter, setTypeFilter] = useState("All Types");
-
-  const events = sampleEvents;
+  const [events, setEvents] = useState(initialEvents);
+  const [showForm, setShowForm] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newDate, setNewDate] = useState(dateKey(new Date()));
+  const [newOwner, setNewOwner] = useState<Owner>("Household");
+  const [newType, setNewType] = useState("Personal");
+  const [newTime, setNewTime] = useState("");
 
   const filteredEvents = useMemo(
     () =>
       events.filter((event) => {
-        const ownerMatch =
+        const ownerMatches =
           ownerFilter === "All Events" || event.owner === ownerFilter;
-        const typeMatch =
+        const typeMatches =
           typeFilter === "All Types" || event.type === typeFilter;
-        return ownerMatch && typeMatch;
+        return ownerMatches && typeMatches;
       }),
     [events, ownerFilter, typeFilter]
   );
@@ -115,16 +128,7 @@ export default function CalendarPage() {
         : [currentDate];
 
   const heading =
-    view === "Day"
-      ? currentDate.toLocaleDateString("en-MY", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })
-      : currentDate.toLocaleDateString("en-MY", {
-          month: "long",
-          year: "numeric",
-        });
+    view === "Day" ? formatFullDate(currentDate) : formatMonth(currentDate);
 
   function navigate(direction: number) {
     const next = new Date(currentDate);
@@ -136,210 +140,277 @@ export default function CalendarPage() {
     setCurrentDate(next);
   }
 
+  function addEvent(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newTitle.trim() || !newDate) return;
+
+    const colors: Record<string, string> = {
+      Personal: "#B69B83",
+      Work: "#8296AC",
+      Finance: "#8CA58B",
+      Family: "#B5A58D",
+      Social: "#A3A58A",
+      Other: "#9A9DA5",
+    };
+
+    setEvents((current) => [
+      ...current,
+      {
+        id: Date.now(),
+        title: newTitle.trim(),
+        date: newDate,
+        time: newTime || undefined,
+        owner: newOwner,
+        type: newType,
+        color: colors[newType] || colors.Other,
+      },
+    ]);
+
+    setNewTitle("");
+    setNewTime("");
+    setShowForm(false);
+  }
+
   function eventsForDay(day: Date) {
     return filteredEvents.filter((event) => event.date === dateKey(day));
   }
 
   return (
-    <main className="min-h-screen bg-[#F5F6F3] p-4 text-[#455363] sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-[1500px] space-y-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium tracking-wide text-[#8296AC]">
-              NATYEX · PERSONAL & HOME
-            </p>
-            <h1 className="mt-1 text-3xl font-semibold text-[#455363]">
-              Calendar
-            </h1>
-            <p className="mt-1 text-sm text-[#8A949D]">
-              Keep your life and household in sync.
-            </p>
-          </div>
-
-          <button
-            onClick={() => alert("Event form will be connected next.")}
-            className="rounded-xl bg-[#71869D] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#60768D]"
-          >
-            + Add Event
-          </button>
+    <main className="calendar-page">
+      <header className="calendar-header">
+        <div>
+          <p className="calendar-eyebrow">NATYEX · PERSONAL & HOME</p>
+          <h1>Calendar</h1>
+          <p className="calendar-intro">
+            Keep your life and household in sync.
+          </p>
         </div>
 
-        {/* Filters and view controls */}
-        <section className="rounded-2xl border border-[#E4E8E5] bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-2">
-              {["All Events", ...owners].map((owner) => (
-                <button
-                  key={owner}
-                  onClick={() => setOwnerFilter(owner)}
-                  className={`rounded-full px-4 py-2 text-sm transition ${
-                    ownerFilter === owner
-                      ? "bg-[#71869D] text-white"
-                      : "bg-[#F1F3F2] text-[#687786] hover:bg-[#E8EDF0]"
-                  }`}
-                >
-                  {owner}
-                </button>
-              ))}
-            </div>
+        <button
+          className="calendar-primary-button"
+          onClick={() => setShowForm((open) => !open)}
+          type="button"
+        >
+          {showForm ? "Close" : "+ Add Event"}
+        </button>
+      </header>
 
-            <div className="flex flex-wrap items-center gap-2">
+      {showForm && (
+        <form className="calendar-form" onSubmit={addEvent}>
+          <h2>New Event</h2>
+
+          <label>
+            Event title
+            <input
+              value={newTitle}
+              onChange={(event) => setNewTitle(event.target.value)}
+              placeholder="Enter event name"
+              required
+            />
+          </label>
+
+          <div className="calendar-form-grid">
+            <label>
+              Date
+              <input
+                type="date"
+                value={newDate}
+                onChange={(event) => setNewDate(event.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Time <span className="calendar-optional">(optional)</span>
+              <input
+                type="time"
+                value={newTime}
+                onChange={(event) => setNewTime(event.target.value)}
+              />
+            </label>
+
+            <label>
+              Belongs To
               <select
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-                className="rounded-xl border border-[#E1E6E8] bg-white px-3 py-2 text-sm outline-none focus:border-[#8296AC]"
+                value={newOwner}
+                onChange={(event) => setNewOwner(event.target.value as Owner)}
               >
-                <option>All Types</option>
-                <option>Personal</option>
-                <option>Work</option>
-                <option>Finance</option>
-                <option>Family</option>
-              </select>
-
-              <div className="flex rounded-xl bg-[#F1F3F2] p-1">
-                {(["Month", "Week", "Day"] as View[]).map((item) => (
-                  <button
-                    key={item}
-                    onClick={() => setView(item)}
-                    className={`rounded-lg px-3 py-2 text-sm transition ${
-                      view === item
-                        ? "bg-white font-semibold text-[#52677D] shadow-sm"
-                        : "text-[#89939C]"
-                    }`}
-                  >
-                    {item}
-                  </button>
+                {owners.map((owner) => (
+                  <option key={owner}>{owner}</option>
                 ))}
-              </div>
-            </div>
-          </div>
-        </section>
+              </select>
+            </label>
 
-        {/* Calendar */}
-        <section className="overflow-hidden rounded-2xl border border-[#E4E8E5] bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF0EE] px-5 py-4">
-            <div>
-              <h2 className="text-xl font-semibold text-[#455363]">
-                {heading}
-              </h2>
-              <p className="mt-1 text-xs text-[#9AA3AA]">
-                {filteredEvents.length} events shown
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentDate(new Date(today))}
-                className="rounded-lg border border-[#E5E9E7] px-3 py-2 text-sm hover:bg-[#F5F7F6]"
+            <label>
+              Event Type
+              <select
+                value={newType}
+                onChange={(event) => setNewType(event.target.value)}
               >
-                Today
-              </button>
-              <button
-                onClick={() => navigate(-1)}
-                aria-label="Previous"
-                className="rounded-lg border border-[#E5E9E7] px-3 py-2 hover:bg-[#F5F7F6]"
-              >
-                ←
-              </button>
-              <button
-                onClick={() => navigate(1)}
-                aria-label="Next"
-                className="rounded-lg border border-[#E5E9E7] px-3 py-2 hover:bg-[#F5F7F6]"
-              >
-                →
-              </button>
-            </div>
+                {eventTypes.map((type) => (
+                  <option key={type}>{type}</option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          {view !== "Day" && (
-            <div className="grid grid-cols-7 border-b border-[#EDF0EE] bg-[#F8F9F7]">
-              {weekdays.map((day) => (
-                <div
-                  key={day}
-                  className="py-3 text-center text-xs font-semibold uppercase tracking-wide text-[#8996A0]"
-                >
-                  {day}
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="calendar-form-actions">
+            <button
+              className="calendar-secondary-button"
+              type="button"
+              onClick={() => setShowForm(false)}
+            >
+              Cancel
+            </button>
+            <button className="calendar-primary-button" type="submit">
+              Save Event
+            </button>
+          </div>
+        </form>
+      )}
 
-          <div
-            className={
-              view === "Month"
-                ? "grid grid-cols-7"
-                : view === "Week"
-                  ? "grid grid-cols-7"
-                  : "grid grid-cols-1"
-            }
+      <section className="calendar-toolbar">
+        <div className="calendar-owner-filters">
+          {["All Events", ...owners].map((owner) => (
+            <button
+              className={`calendar-filter-chip ${
+                ownerFilter === owner ? "active" : ""
+              }`}
+              key={owner}
+              onClick={() => setOwnerFilter(owner)}
+              type="button"
+            >
+              {owner}
+            </button>
+          ))}
+        </div>
+
+        <div className="calendar-toolbar-right">
+          <select
+            className="calendar-select"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            aria-label="Filter by event type"
           >
-            {days.map((day) => {
-              const dayEvents = eventsForDay(day);
-              const inMonth = day.getMonth() === currentDate.getMonth();
-              const isToday = sameDay(day, today);
+            <option>All Types</option>
+            {eventTypes.map((type) => (
+              <option key={type}>{type}</option>
+            ))}
+          </select>
 
-              return (
-                <div
-                  key={dateKey(day)}
-                  className={`min-h-[125px] border-b border-r border-[#EDF0EE] p-2 sm:p-3 ${
-                    view === "Month" && !inMonth ? "bg-[#FAFBFA]" : "bg-white"
-                  } ${view === "Day" ? "min-h-[420px]" : ""}`}
-                >
-                  <div className="mb-2 flex items-center justify-between">
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${
-                        isToday
-                          ? "bg-[#71869D] font-semibold text-white"
-                          : inMonth || view !== "Month"
-                            ? "text-[#596978]"
-                            : "text-[#C3C9C7]"
-                      }`}
-                    >
-                      {day.getDate()}
-                    </span>
-                    {dayEvents.length > 0 && (
-                      <span className="text-[10px] text-[#9AA3AA]">
-                        {dayEvents.length} event
-                        {dayEvents.length > 1 ? "s" : ""}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {dayEvents.map((event) => (
-                      <div
-                        key={event.id}
-                        className="rounded-md border-l-[3px] px-2 py-1.5"
-                        style={{
-                          borderLeftColor: event.color,
-                          backgroundColor: `${event.color}18`,
-                        }}
-                      >
-                        {event.time && (
-                          <p className="text-[10px] text-[#87929B]">
-                            {event.time}
-                          </p>
-                        )}
-                        <p className="line-clamp-2 text-xs font-medium text-[#526170]">
-                          {event.title}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-[#8D989F]">
-                          {event.owner}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="calendar-view-switch">
+            {(["Month", "Week", "Day"] as View[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={view === item ? "active" : ""}
+                onClick={() => setView(item)}
+              >
+                {item}
+              </button>
+            ))}
           </div>
-        </section>
+        </div>
+      </section>
 
-        <p className="text-center text-xs text-[#A0A9A5]">
-          NATYEX Calendar · Shared household calendar
-        </p>
-      </div>
+      <section className="calendar-board">
+        <div className="calendar-board-header">
+          <div>
+            <h2>{heading}</h2>
+            <p>{filteredEvents.length} events shown</p>
+          </div>
+
+          <div className="calendar-navigation">
+            <button
+              type="button"
+              onClick={() => setCurrentDate(new Date())}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              aria-label="Previous"
+              onClick={() => navigate(-1)}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              aria-label="Next"
+              onClick={() => navigate(1)}
+            >
+              →
+            </button>
+          </div>
+        </div>
+
+        {view !== "Day" && (
+          <div className="calendar-weekdays">
+            {weekdays.map((day) => (
+              <div key={day}>{day}</div>
+            ))}
+          </div>
+        )}
+
+        <div className={`calendar-grid calendar-grid-${view.toLowerCase()}`}>
+          {days.map((day) => {
+            const dayEvents = eventsForDay(day);
+            const isToday = dateKey(day) === dateKey(new Date());
+            const isCurrentMonth =
+              day.getMonth() === currentDate.getMonth();
+
+            return (
+              <div
+                key={dateKey(day)}
+                className={[
+                  "calendar-day",
+                  isToday ? "is-today" : "",
+                  view === "Month" && !isCurrentMonth ? "outside-month" : "",
+                ].join(" ")}
+              >
+                <div className="calendar-day-heading">
+                  <span className="calendar-day-number">{day.getDate()}</span>
+                  {dayEvents.length > 0 && (
+                    <span className="calendar-event-count">
+                      {dayEvents.length}
+                    </span>
+                  )}
+                </div>
+
+                <div className="calendar-day-events">
+                  {dayEvents.map((event) => (
+                    <div
+                      className="calendar-event"
+                      key={event.id}
+                      style={{
+                        borderLeftColor: event.color,
+                        backgroundColor: `${event.color}20`,
+                      }}
+                      title={`${event.title} · ${event.owner}`}
+                    >
+                      {event.time && (
+                        <span className="calendar-event-time">
+                          {event.time}
+                        </span>
+                      )}
+                      <span className="calendar-event-title">
+                        {event.title}
+                      </span>
+                      <span className="calendar-event-owner">
+                        {event.owner}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <footer className="calendar-footer">
+        NATYEX Calendar · Shared household calendar
+      </footer>
     </main>
   );
 }
