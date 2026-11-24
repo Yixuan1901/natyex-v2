@@ -144,7 +144,6 @@ function getCurrentMonth() {
 function getDefaultValues(tab: CollectionTabId): Record<string, string> {
   const values: Record<string, string> = {};
 
-  // Both Collection and For Resell use the same form fields.
   fieldDefinitions.collection.forEach((field) => {
     if (field.name === "status") {
       values[field.name] = "owned";
@@ -186,8 +185,6 @@ export default function HotWheelsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const [purchaseModelFilter, setPurchaseModelFilter] = useState("");
-  const [purchasePurposeFilter, setPurchasePurposeFilter] = useState("");
   const [purchaseSort, setPurchaseSort] = useState("date_desc");
 
   // Monthly Spending
@@ -315,7 +312,7 @@ export default function HotWheelsPage() {
     (item) => isOwnCollection(item) && item.status !== "sold"
   ).length;
 
-  // All purchases in the selected month, independent of other filters.
+  // All purchases in the selected month, independent of search and sorting.
   const monthlyPurchases = useMemo(
     () =>
       data.purchases.filter(
@@ -364,23 +361,6 @@ export default function HotWheelsPage() {
     } else {
       rows = [...data.purchases];
 
-      if (purchaseModelFilter) {
-        rows = rows.filter((row) => row.model_id === purchaseModelFilter);
-      }
-
-      if (purchasePurposeFilter) {
-        rows = rows.filter((row) => {
-          const linkedItem = data.collection.find(
-            (item) => item.purchase_id === row.id
-          );
-
-          if (!linkedItem) return purchasePurposeFilter === "unassigned";
-
-          return purchasePurposeFilter ===
-            (isResale(linkedItem) ? "for_resale" : "own_collection");
-        });
-      }
-
       rows.sort((a, b) => {
         if (purchaseSort === "date_asc") {
           return String(a.purchase_date || "").localeCompare(
@@ -424,14 +404,7 @@ export default function HotWheelsPage() {
         .toLowerCase()
         .includes(term);
     });
-  }, [
-    data,
-    activeTab,
-    search,
-    purchaseModelFilter,
-    purchasePurposeFilter,
-    purchaseSort,
-  ]);
+  }, [data, activeTab, search, purchaseSort]);
 
   function openAddForm() {
     if (activeTab === "purchases") return;
@@ -1029,6 +1002,14 @@ export default function HotWheelsPage() {
   }
 
   function renderMonthlySpending() {
+    const sortedMonthlyPurchases = monthlyPurchases
+      .slice()
+      .sort((a, b) =>
+        String(b.purchase_date || "").localeCompare(
+          String(a.purchase_date || "")
+        )
+      );
+
     return (
       <section className="settings-card" style={{ marginBottom: 18 }}>
         <div
@@ -1106,7 +1087,7 @@ export default function HotWheelsPage() {
             }}
           >
             <p className="eyebrow" style={{ margin: 0 }}>
-              SELECTED CARS TOTAL
+              SELECTED TOTAL
             </p>
             <h2 style={{ margin: "8px 0 0", color: "#526d61" }}>
               {money(selectedMonthlyTotal)}
@@ -1135,7 +1116,7 @@ export default function HotWheelsPage() {
           }}
         >
           <h4 style={{ margin: 0, color: "#51483f" }}>
-            Select Cars
+            Purchases in {monthlySpendingMonth}
           </h4>
 
           <div style={{ display: "flex", gap: 8 }}>
@@ -1163,7 +1144,7 @@ export default function HotWheelsPage() {
           </div>
         </div>
 
-        {monthlyPurchases.length === 0 ? (
+        {sortedMonthlyPurchases.length === 0 ? (
           <p
             style={{
               margin: 0,
@@ -1178,97 +1159,90 @@ export default function HotWheelsPage() {
           </p>
         ) : (
           <div style={{ display: "grid", gap: 8 }}>
-            {monthlyPurchases
-              .slice()
-              .sort((a, b) =>
-                String(b.purchase_date || "").localeCompare(
-                  String(a.purchase_date || "")
-                )
-              )
-              .map((item) => {
-                const linkedItem = data.collection.find(
-                  (collectionItem) => collectionItem.purchase_id === item.id
-                );
-                const purpose = linkedItem
-                  ? isResale(linkedItem)
-                    ? "For Resale"
-                    : "Own Collection"
-                  : "Unassigned";
+            {sortedMonthlyPurchases.map((item) => {
+              const linkedItem = data.collection.find(
+                (collectionItem) => collectionItem.purchase_id === item.id
+              );
+              const purpose = linkedItem
+                ? isResale(linkedItem)
+                  ? "For Resale"
+                  : "Own Collection"
+                : "Unassigned";
 
-                const checked = selectedMonthlyPurchaseIds.includes(item.id);
+              const checked = selectedMonthlyPurchaseIds.includes(item.id);
 
-                return (
-                  <label
-                    key={item.id}
+              return (
+                <label
+                  key={item.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "12px 14px",
+                    border: checked
+                      ? "1px solid #9caf9f"
+                      : "1px solid #e8e1d7",
+                    borderRadius: 10,
+                    background: checked ? "#f0f4f0" : "#fff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleMonthlyPurchase(item.id)}
+                    style={{
+                      width: 17,
+                      height: 17,
+                      accentColor: "#6b8b76",
+                      flexShrink: 0,
+                    }}
+                  />
+
+                  <div
                     style={{
                       display: "flex",
+                      justifyContent: "space-between",
                       alignItems: "center",
-                      gap: 12,
-                      padding: "12px 14px",
-                      border: checked
-                        ? "1px solid #9caf9f"
-                        : "1px solid #e8e1d7",
-                      borderRadius: 10,
-                      background: checked ? "#f0f4f0" : "#fff",
-                      cursor: "pointer",
+                      flex: 1,
+                      flexWrap: "wrap",
+                      gap: 8,
+                      minWidth: 0,
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleMonthlyPurchase(item.id)}
-                      style={{
-                        width: 17,
-                        height: 17,
-                        accentColor: "#6b8b76",
-                        flexShrink: 0,
-                      }}
-                    />
-
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flex: 1,
-                        flexWrap: "wrap",
-                        gap: 8,
-                        minWidth: 0,
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <strong
-                          style={{
-                            display: "block",
-                            color: "#51483f",
-                            fontSize: 13,
-                          }}
-                        >
-                          {modelName(item.model_id)}
-                        </strong>
-                        <span
-                          style={{
-                            color: "#82776c",
-                            fontSize: 12,
-                          }}
-                        >
-                          {item.purchase_date || "No date"} · {purpose}
-                        </span>
-                      </div>
-
+                    <div style={{ minWidth: 0 }}>
                       <strong
                         style={{
-                          color: "#a85f40",
-                          fontSize: 14,
-                          whiteSpace: "nowrap",
+                          display: "block",
+                          color: "#51483f",
+                          fontSize: 13,
                         }}
                       >
-                        {money(item.total_amount)}
+                        {modelName(item.model_id)}
                       </strong>
+                      <span
+                        style={{
+                          color: "#82776c",
+                          fontSize: 12,
+                        }}
+                      >
+                        {item.purchase_date || "No date"} · {purpose}
+                      </span>
                     </div>
-                  </label>
-                );
-              })}
+
+                    <strong
+                      style={{
+                        color: "#a85f40",
+                        fontSize: 14,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {money(item.total_amount)}
+                    </strong>
+                  </div>
+                </label>
+              );
+            })}
           </div>
         )}
 
@@ -1439,91 +1413,44 @@ export default function HotWheelsPage() {
                 {renderMonthlySpending()}
 
                 <div className="settings-card" style={{ marginBottom: 16 }}>
-                  <h3 style={{ marginTop: 0 }}>Filter & Sort Purchases</h3>
+                  <h3 style={{ marginTop: 0 }}>Sort Purchases</h3>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "repeat(auto-fit, minmax(180px, 1fr))",
-                      gap: 12,
-                    }}
-                  >
-                    <div>
-                      <label style={labelStyle}>Model</label>
-                      <select
-                        value={purchaseModelFilter}
-                        onChange={(event) =>
-                          setPurchaseModelFilter(event.target.value)
-                        }
-                        style={inputStyle}
-                      >
-                        <option value="">All Models</option>
-                        {data.models.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.model_name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label style={labelStyle}>Purpose</label>
-                      <select
-                        value={purchasePurposeFilter}
-                        onChange={(event) =>
-                          setPurchasePurposeFilter(event.target.value)
-                        }
-                        style={inputStyle}
-                      >
-                        <option value="">All Purposes</option>
-                        <option value="own_collection">Own Collection</option>
-                        <option value="for_resale">For Resale</option>
-                        <option value="unassigned">Unassigned / Legacy</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label style={labelStyle}>Sort By</label>
-                      <select
-                        value={purchaseSort}
-                        onChange={(event) =>
-                          setPurchaseSort(event.target.value)
-                        }
-                        style={inputStyle}
-                      >
-                        <option value="date_desc">
-                          Purchase Date: Newest First
-                        </option>
-                        <option value="date_asc">
-                          Purchase Date: Oldest First
-                        </option>
-                        <option value="unit_high">
-                          Unit Price: Highest First
-                        </option>
-                        <option value="unit_low">
-                          Unit Price: Lowest First
-                        </option>
-                        <option value="total_high">
-                          Total Amount: Highest First
-                        </option>
-                        <option value="total_low">
-                          Total Amount: Lowest First
-                        </option>
-                      </select>
-                    </div>
+                  <div style={{ maxWidth: 320 }}>
+                    <label style={labelStyle}>Sort By</label>
+                    <select
+                      value={purchaseSort}
+                      onChange={(event) =>
+                        setPurchaseSort(event.target.value)
+                      }
+                      style={inputStyle}
+                    >
+                      <option value="date_desc">
+                        Purchase Date: Newest First
+                      </option>
+                      <option value="date_asc">
+                        Purchase Date: Oldest First
+                      </option>
+                      <option value="unit_high">
+                        Unit Price: Highest First
+                      </option>
+                      <option value="unit_low">
+                        Unit Price: Lowest First
+                      </option>
+                      <option value="total_high">
+                        Total Amount: Highest First
+                      </option>
+                      <option value="total_low">
+                        Total Amount: Lowest First
+                      </option>
+                    </select>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setPurchaseModelFilter("");
-                      setPurchasePurposeFilter("");
-                      setPurchaseSort("date_desc");
-                    }}
+                    onClick={() => setPurchaseSort("date_desc")}
                     style={{ ...secondaryButton, marginTop: 14 }}
                   >
-                    Reset Filters
+                    Reset Sort
                   </button>
                 </div>
               </>
