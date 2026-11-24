@@ -1,12 +1,31 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
 
 type Row = Record<string, any>;
+type TabId =
+  | "collection"
+  | "models"
+  | "series"
+  | "wishlist"
+  | "purchases"
+  | "storage";
 
-const sections = [
+type Field = {
+  name: string;
+  label: string;
+  type?: "text" | "number" | "date" | "textarea" | "select";
+  required?: boolean;
+  placeholder?: string;
+  options?: { value: string; label: string }[];
+  min?: number;
+  step?: string;
+};
+
+const sections: { id: TabId; label: string; icon: string }[] = [
   { id: "collection", label: "My Collection", icon: "🏎️" },
   { id: "models", label: "Models", icon: "🚗" },
   { id: "series", label: "Series", icon: "🏁" },
@@ -15,110 +34,285 @@ const sections = [
   { id: "storage", label: "Storage", icon: "📦" },
 ];
 
-const initialModelForm = {
-  model_name: "",
-  toy_number: "",
-  model_year: "",
-  scale: "",
-  color: "",
-  variation: "",
-  series_id: "",
-  notes: "",
+const tableNames: Record<TabId, string> = {
+  collection: "hot_wheels_collection_items",
+  models: "hot_wheels_models",
+  series: "hot_wheels_series",
+  wishlist: "hot_wheels_wishlist",
+  purchases: "hot_wheels_purchases",
+  storage: "hot_wheels_storage_locations",
 };
 
-export default function HotWheelsPage() {
-  const [activeTab, setActiveTab] = useState("collection");
-  const [loading, setLoading] = useState(true);
-  const [savingModel, setSavingModel] = useState(false);
-  const [showModelForm, setShowModelForm] = useState(false);
-  const [modelForm, setModelForm] = useState(initialModelForm);
-  const [error, setError] = useState("");
-  const [householdId, setHouseholdId] = useState("");
+const emptyData: Record<TabId, Row[]> = {
+  collection: [],
+  models: [],
+  series: [],
+  wishlist: [],
+  purchases: [],
+  storage: [],
+};
 
-  const [data, setData] = useState<Record<string, Row[]>>({
-    collection: [],
-    models: [],
-    series: [],
-    purchases: [],
-    storage: [],
-    wishlist: [],
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "11px 13px",
+  border: "1px solid #e2ded5",
+  borderRadius: 10,
+  background: "#fff",
+  color: "#51483f",
+  fontFamily: "inherit",
+  fontSize: 14,
+};
+
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  marginBottom: 7,
+  color: "#51483f",
+  fontSize: 13,
+  fontWeight: 600,
+};
+
+const primaryButton: React.CSSProperties = {
+  border: "none",
+  borderRadius: 10,
+  padding: "10px 16px",
+  background: "#b66e4e",
+  color: "#fff",
+  fontFamily: "inherit",
+  fontWeight: 600,
+  cursor: "pointer",
+};
+
+const secondaryButton: React.CSSProperties = {
+  border: "1px solid #e2ded5",
+  borderRadius: 10,
+  padding: "10px 16px",
+  background: "#fff",
+  color: "#51483f",
+  fontFamily: "inherit",
+  fontWeight: 600,
+  cursor: "pointer",
+};
+
+const fieldDefinitions: Record<TabId, Field[]> = {
+  models: [
+    { name: "model_name", label: "Model Name", required: true, placeholder: "e.g. Porsche 911 Carrera" },
+    { name: "toy_number", label: "Toy Number", placeholder: "e.g. 125/250" },
+    { name: "model_year", label: "Model Year", type: "number", min: 1950, placeholder: "e.g. 2026" },
+    { name: "scale", label: "Scale", placeholder: "e.g. 1:64" },
+    { name: "color", label: "Color", placeholder: "e.g. Red" },
+    { name: "variation", label: "Variation", placeholder: "e.g. Regular, Treasure Hunt" },
+    { name: "series_id", label: "Series", type: "select" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+  series: [
+    { name: "series_name", label: "Series Name", required: true, placeholder: "e.g. HW Exotics" },
+    { name: "series_year", label: "Series Year", type: "number", min: 1950, placeholder: "e.g. 2026" },
+    { name: "description", label: "Description", type: "textarea" },
+  ],
+  collection: [
+    { name: "model_id", label: "Model", type: "select", required: true },
+    { name: "storage_location_id", label: "Storage Location", type: "select" },
+    {
+      name: "condition",
+      label: "Condition",
+      type: "select",
+      options: [
+        { value: "mint", label: "Mint" },
+        { value: "very_good", label: "Very Good" },
+        { value: "good", label: "Good" },
+        { value: "fair", label: "Fair" },
+        { value: "poor", label: "Poor" },
+      ],
+    },
+    {
+      name: "packaging_status",
+      label: "Packaging Status",
+      type: "select",
+      options: [
+        { value: "carded", label: "Carded" },
+        { value: "loose", label: "Loose" },
+        { value: "opened", label: "Opened" },
+        { value: "damaged", label: "Damaged" },
+      ],
+    },
+    { name: "purchase_date", label: "Purchase Date", type: "date" },
+    { name: "purchase_price", label: "Purchase Price (RM)", type: "number", min: 0, step: "0.01" },
+    { name: "estimated_value", label: "Estimated Value (RM)", type: "number", min: 0, step: "0.01" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+  purchases: [
+    { name: "model_id", label: "Model", type: "select", required: true },
+    { name: "purchase_date", label: "Purchase Date", type: "date" },
+    { name: "quantity", label: "Quantity", type: "number", min: 1, step: "1" },
+    { name: "unit_price", label: "Unit Price (RM)", type: "number", min: 0, step: "0.01" },
+    { name: "total_amount", label: "Total Amount (RM)", type: "number", min: 0, step: "0.01" },
+    { name: "seller", label: "Seller", placeholder: "e.g. Toy shop, online seller" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+  wishlist: [
+    { name: "model_id", label: "Model", type: "select", required: true },
+    {
+      name: "status",
+      label: "Status",
+      type: "select",
+      options: [
+        { value: "want", label: "Want" },
+        { value: "watching", label: "Watching" },
+        { value: "found", label: "Found" },
+        { value: "purchased", label: "Purchased" },
+        { value: "cancelled", label: "Cancelled" },
+      ],
+    },
+    {
+      name: "priority",
+      label: "Priority",
+      type: "select",
+      options: [
+        { value: "low", label: "Low" },
+        { value: "medium", label: "Medium" },
+        { value: "high", label: "High" },
+      ],
+    },
+    { name: "target_price", label: "Target Price (RM)", type: "number", min: 0, step: "0.01" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+  storage: [
+    { name: "location_name", label: "Location Name", required: true, placeholder: "e.g. Display Cabinet A" },
+    { name: "description", label: "Description", type: "textarea" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+};
+
+function money(value: unknown) {
+  return `RM ${Number(value || 0).toFixed(2)}`;
+}
+
+function getDefaultValues(tab: TabId): Record<string, string> {
+  const values: Record<string, string> = {};
+
+  fieldDefinitions[tab].forEach((field) => {
+    if (field.name === "condition") values[field.name] = "very_good";
+    else if (field.name === "packaging_status") values[field.name] = "carded";
+    else if (field.name === "status") values[field.name] = "want";
+    else if (field.name === "quantity") values[field.name] = "1";
+    else if (field.name === "unit_price" || field.name === "total_amount") values[field.name] = "0";
+    else values[field.name] = "";
   });
 
-  useEffect(() => {
-    async function loadData() {
-      const supabase = createClient();
+  return values;
+}
 
+export default function HotWheelsPage() {
+  const searchParams = useSearchParams();
+
+  const [activeTab, setActiveTab] = useState<TabId>("collection");
+  const [data, setData] = useState<Record<TabId, Row[]>>(emptyData);
+  const [householdId, setHouseholdId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function loadData() {
+    const supabase = createClient();
+
+    const { data: authData, error: authError } =
+      await supabase.auth.getUser();
+
+    if (authError || !authData.user) {
+      window.location.href = "/login";
+      return;
+    }
+
+    const { data: membership, error: membershipError } = await supabase
+      .from("household_members")
+      .select("household_id")
+      .eq("user_id", authData.user.id)
+      .eq("status", "active")
+      .limit(1)
+      .maybeSingle();
+
+    if (membershipError) throw membershipError;
+
+    if (!membership?.household_id) {
+      throw new Error("No active household found for your account.");
+    }
+
+    const id = membership.household_id;
+    setHouseholdId(id);
+
+    const tabs = Object.keys(tableNames) as TabId[];
+
+    const results = await Promise.all(
+      tabs.map(async (tab) => {
+        const { data: rows, error: queryError } = await supabase
+          .from(tableNames[tab])
+          .select("*")
+          .eq("household_id", id)
+          .order("created_at", { ascending: false });
+
+        if (queryError) throw queryError;
+
+        return [tab, rows || []] as const;
+      })
+    );
+
+    setData(Object.fromEntries(results) as Record<TabId, Row[]>);
+  }
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function initialise() {
       try {
         setLoading(true);
         setError("");
-
-        const { data: authData, error: authError } =
-          await supabase.auth.getUser();
-
-        if (authError || !authData.user) {
-          window.location.href = "/login";
-          return;
-        }
-
-        const { data: membership, error: membershipError } = await supabase
-          .from("household_members")
-          .select("household_id")
-          .eq("user_id", authData.user.id)
-          .eq("status", "active")
-          .limit(1)
-          .maybeSingle();
-
-        if (membershipError) throw membershipError;
-
-        if (!membership?.household_id) {
-          setError("No active household found for your account.");
-          return;
-        }
-
-        const id = membership.household_id;
-        setHouseholdId(id);
-
-        const tables = [
-          ["collection", "hot_wheels_collection_items"],
-          ["models", "hot_wheels_models"],
-          ["series", "hot_wheels_series"],
-          ["purchases", "hot_wheels_purchases"],
-          ["storage", "hot_wheels_storage_locations"],
-          ["wishlist", "hot_wheels_wishlist"],
-        ] as const;
-
-        const results = await Promise.all(
-          tables.map(async ([key, table]) => {
-            const { data: rows, error: queryError } = await supabase
-              .from(table)
-              .select("*")
-              .eq("household_id", id)
-              .order("created_at", { ascending: false });
-
-            if (queryError) throw queryError;
-
-            return [key, rows || []] as const;
-          })
-        );
-
-        setData(Object.fromEntries(results));
+        await loadData();
       } catch (err) {
-        console.error("Hot Wheels loading error:", err);
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load Hot Wheels data."
-        );
+        if (mounted) {
+          setError(err instanceof Error ? err.message : "Unable to load Hot Wheels data.");
+        }
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     }
 
-    loadData();
+    initialise();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  useEffect(() => {
+    const requestedTab = searchParams.get("tab");
+    const create = searchParams.get("create");
+
+    if (requestedTab && sections.some((section) => section.id === requestedTab)) {
+      const tab = requestedTab as TabId;
+      setActiveTab(tab);
+
+      if (create === "1") {
+        setFormValues(getDefaultValues(tab));
+        setEditingId(null);
+        setFormOpen(true);
+      }
+    }
+  }, [searchParams]);
 
   const modelName = (id: string) =>
     data.models.find((model) => model.id === id)?.model_name || "Unknown Model";
+
+  const seriesName = (id: string) =>
+    data.series.find((series) => series.id === id)?.series_name || "—";
+
+  const locationName = (id: string) =>
+    data.storage.find((location) => location.id === id)?.location_name || "—";
 
   const totalValue = data.collection.reduce(
     (sum, item) => sum + Number(item.estimated_value || 0),
@@ -130,199 +324,457 @@ export default function HotWheelsPage() {
     0
   );
 
-  async function handleAddModel(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const visibleRows = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const rows = data[activeTab];
 
-    if (!modelForm.model_name.trim()) {
-      setError("Please enter a model name.");
-      return;
+    if (!term) return rows;
+
+    return rows.filter((row) => {
+      const relatedModel = row.model_id ? modelName(row.model_id) : "";
+      const relatedSeries = row.series_id ? seriesName(row.series_id) : "";
+      const relatedLocation = row.storage_location_id
+        ? locationName(row.storage_location_id)
+        : "";
+
+      const searchable = [
+        ...Object.values(row),
+        relatedModel,
+        relatedSeries,
+        relatedLocation,
+      ]
+        .filter((value) => value !== null && value !== undefined)
+        .join(" ")
+        .toLowerCase();
+
+      return searchable.includes(term);
+    });
+  }, [data, activeTab, search]);
+
+  function openAddForm() {
+    setError("");
+    setNotice("");
+    setEditingId(null);
+    setFormValues(getDefaultValues(activeTab));
+    setFormOpen(true);
+  }
+
+  function openEditForm(row: Row) {
+    const values = getDefaultValues(activeTab);
+
+    fieldDefinitions[activeTab].forEach((field) => {
+      const value = row[field.name];
+      values[field.name] = value === null || value === undefined ? "" : String(value);
+    });
+
+    setError("");
+    setNotice("");
+    setEditingId(row.id);
+    setFormValues(values);
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setEditingId(null);
+    setFormValues(getDefaultValues(activeTab));
+    setError("");
+  }
+
+  function buildPayload() {
+    const payload: Record<string, any> = {
+      household_id: householdId,
+    };
+
+    fieldDefinitions[activeTab].forEach((field) => {
+      const rawValue = formValues[field.name] ?? "";
+
+      if (field.name === "model_year" || field.name === "series_year" || field.name === "quantity") {
+        payload[field.name] = rawValue === "" ? null : Number(rawValue);
+      } else if (
+        field.name === "purchase_price" ||
+        field.name === "estimated_value" ||
+        field.name === "unit_price" ||
+        field.name === "total_amount" ||
+        field.name === "target_price"
+      ) {
+        payload[field.name] = rawValue === "" ? null : Number(rawValue);
+      } else {
+        payload[field.name] = rawValue.trim() === "" ? null : rawValue.trim();
+      }
+    });
+
+    if (activeTab === "purchases") {
+      const quantity = Number(payload.quantity || 1);
+      const unitPrice = Number(payload.unit_price || 0);
+
+      if (!formValues.total_amount) {
+        payload.total_amount = quantity * unitPrice;
+      }
     }
+
+    if (activeTab === "collection" && !formValues.condition) {
+      payload.condition = "very_good";
+    }
+
+    if (activeTab === "collection" && !formValues.packaging_status) {
+      payload.packaging_status = "carded";
+    }
+
+    if (activeTab === "wishlist" && !formValues.status) {
+      payload.status = "want";
+    }
+
+    return payload;
+  }
+
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
     if (!householdId) {
       setError("Household information is missing. Please refresh the page.");
       return;
     }
 
+    if ((activeTab === "collection" || activeTab === "purchases" || activeTab === "wishlist") && data.models.length === 0) {
+      setError("Please add a Model first before creating this record.");
+      return;
+    }
+
+    if (activeTab === "models" && formValues.series_id) {
+      const seriesExists = data.series.some((item) => item.id === formValues.series_id);
+      if (!seriesExists) {
+        setError("Please select a valid Series.");
+        return;
+      }
+    }
+
+    if (activeTab === "collection" && formValues.storage_location_id) {
+      const locationExists = data.storage.some((item) => item.id === formValues.storage_location_id);
+      if (!locationExists) {
+        setError("Please select a valid Storage Location.");
+        return;
+      }
+    }
+
+    const payload = buildPayload();
+
+    if (
+      activeTab === "purchases" &&
+      (!payload.quantity || payload.quantity <= 0)
+    ) {
+      setError("Quantity must be greater than zero.");
+      return;
+    }
+
+    const nonNegativeFields = [
+      "purchase_price",
+      "estimated_value",
+      "unit_price",
+      "total_amount",
+      "target_price",
+    ];
+
+    for (const field of nonNegativeFields) {
+      if (payload[field] !== null && payload[field] < 0) {
+        setError("Prices and values cannot be negative.");
+        return;
+      }
+    }
+
     try {
-      setSavingModel(true);
+      setSaving(true);
       setError("");
+      setNotice("");
+
+      const supabase = createClient();
+      let result;
+
+      if (editingId) {
+        const updatePayload = { ...payload };
+
+        if (activeTab !== "purchases") {
+          updatePayload.updated_at = new Date().toISOString();
+        }
+
+        result = await supabase
+          .from(tableNames[activeTab])
+          .update(updatePayload)
+          .eq("id", editingId)
+          .eq("household_id", householdId)
+          .select("*")
+          .single();
+      } else {
+        result = await supabase
+          .from(tableNames[activeTab])
+          .insert(payload)
+          .select("*")
+          .single();
+      }
+
+      if (result.error) throw result.error;
+
+      setData((previous) => {
+        const currentRows = previous[activeTab];
+
+        const updatedRows = editingId
+          ? currentRows.map((row) =>
+              row.id === editingId ? result.data : row
+            )
+          : [result.data, ...currentRows];
+
+        return {
+          ...previous,
+          [activeTab]: updatedRows,
+        };
+      });
+
+      setFormOpen(false);
+      setEditingId(null);
+      setNotice(editingId ? "Record updated successfully." : "Record added successfully.");
+    } catch (err) {
+      console.error("Hot Wheels save error:", err);
+      setError(err instanceof Error ? err.message : "Unable to save this record.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(row: Row) {
+    const title =
+      row.model_name ||
+      row.series_name ||
+      row.location_name ||
+      modelName(row.model_id);
+
+    if (!window.confirm(`Delete "${title}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setError("");
+      setNotice("");
 
       const supabase = createClient();
 
-      const { data: newModel, error: insertError } = await supabase
-        .from("hot_wheels_models")
-        .insert({
-          household_id: householdId,
-          model_name: modelForm.model_name.trim(),
-          toy_number: modelForm.toy_number.trim() || null,
-          model_year: modelForm.model_year
-            ? Number(modelForm.model_year)
-            : null,
-          scale: modelForm.scale.trim() || null,
-          color: modelForm.color.trim() || null,
-          variation: modelForm.variation.trim() || null,
-          series_id: modelForm.series_id || null,
-          notes: modelForm.notes.trim() || null,
-        })
-        .select("*")
-        .single();
+      const { error: deleteError } = await supabase
+        .from(tableNames[activeTab])
+        .delete()
+        .eq("id", row.id)
+        .eq("household_id", householdId);
 
-      if (insertError) throw insertError;
+      if (deleteError) throw deleteError;
 
       setData((previous) => ({
         ...previous,
-        models: [newModel, ...previous.models],
+        [activeTab]: previous[activeTab].filter((item) => item.id !== row.id),
       }));
 
-      setModelForm(initialModelForm);
-      setShowModelForm(false);
-      setActiveTab("models");
+      setNotice("Record deleted successfully.");
     } catch (err) {
-      console.error("Add Hot Wheels model error:", err);
+      console.error("Hot Wheels delete error:", err);
       setError(
-        err instanceof Error ? err.message : "Unable to add model."
+        "Unable to delete this record. It may still be linked to another record. Remove or update the linked records first."
       );
-    } finally {
-      setSavingModel(false);
     }
   }
 
-  function renderRows() {
-    const emptyMessage = "No records yet.";
+  function renderField(field: Field) {
+    const value = formValues[field.name] ?? "";
 
-    if (activeTab === "collection") {
-      return data.collection.length ? (
-        data.collection.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{modelName(item.model_id)}</h2>
-            <p>Condition: {item.condition || "Not specified"}</p>
-            <p>Packaging: {item.packaging_status || "Not specified"}</p>
-            <p>
-              Purchase price: RM{" "}
-              {Number(item.purchase_price || 0).toFixed(2)}
-            </p>
-            <p>
-              Estimated value: RM{" "}
-              {Number(item.estimated_value || 0).toFixed(2)}
-            </p>
-            {item.notes && <p>{item.notes}</p>}
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
+    let options = field.options || [];
+
+    if (field.name === "series_id") {
+      options = data.series.map((item) => ({
+        value: item.id,
+        label: `${item.series_name}${item.series_year ? ` (${item.series_year})` : ""}`,
+      }));
     }
+
+    if (field.name === "model_id") {
+      options = data.models.map((item) => ({
+        value: item.id,
+        label: item.model_name,
+      }));
+    }
+
+    if (field.name === "storage_location_id") {
+      options = data.storage.map((item) => ({
+        value: item.id,
+        label: item.location_name,
+      }));
+    }
+
+    return (
+      <div key={field.name} style={{ minWidth: 0 }}>
+        <label style={labelStyle}>
+          {field.label}{field.required ? " *" : ""}
+        </label>
+
+        {field.type === "textarea" ? (
+          <textarea
+            value={value}
+            onChange={(event) =>
+              setFormValues((previous) => ({
+                ...previous,
+                [field.name]: event.target.value,
+              }))
+            }
+            placeholder={field.placeholder}
+            rows={3}
+            style={{ ...inputStyle, resize: "vertical" }}
+          />
+        ) : field.type === "select" ? (
+          <select
+            value={value}
+            required={field.required}
+            onChange={(event) =>
+              setFormValues((previous) => ({
+                ...previous,
+                [field.name]: event.target.value,
+              }))
+            }
+            style={inputStyle}
+          >
+            <option value="">
+              {field.name === "model_id"
+                ? "Select a model"
+                : field.name === "series_id"
+                  ? "No Series"
+                  : field.name === "storage_location_id"
+                    ? "No Storage Location"
+                    : "Select an option"}
+            </option>
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            type={field.type || "text"}
+            value={value}
+            required={field.required}
+            min={field.min}
+            step={field.step}
+            placeholder={field.placeholder}
+            onChange={(event) =>
+              setFormValues((previous) => ({
+                ...previous,
+                [field.name]: event.target.value,
+              }))
+            }
+            style={inputStyle}
+          />
+        )}
+      </div>
+    );
+  }
+
+  function renderCard(row: Row) {
+    let title = "";
+    let details: string[] = [];
 
     if (activeTab === "models") {
-      return data.models.length ? (
-        data.models.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{item.model_name}</h2>
-            <p>Model year: {item.model_year || "—"}</p>
-            <p>Toy number: {item.toy_number || "—"}</p>
-            <p>Scale: {item.scale || "—"}</p>
-            <p>Color: {item.color || "—"}</p>
-            <p>Variation: {item.variation || "—"}</p>
-            {item.series_id && (
-              <p>
-                Series:{" "}
-                {data.series.find((series) => series.id === item.series_id)
-                  ?.series_name || "—"}
+      title = row.model_name;
+      details = [
+        `Year: ${row.model_year || "—"}`,
+        `Toy Number: ${row.toy_number || "—"}`,
+        `Scale: ${row.scale || "—"}`,
+        `Color: ${row.color || "—"}`,
+        `Variation: ${row.variation || "—"}`,
+        `Series: ${row.series_id ? seriesName(row.series_id) : "—"}`,
+      ];
+    } else if (activeTab === "series") {
+      title = row.series_name;
+      details = [
+        `Year: ${row.series_year || "—"}`,
+        row.description || "",
+      ];
+    } else if (activeTab === "collection") {
+      title = modelName(row.model_id);
+      details = [
+        `Condition: ${row.condition || "—"}`,
+        `Packaging: ${row.packaging_status || "—"}`,
+        `Storage: ${row.storage_location_id ? locationName(row.storage_location_id) : "—"}`,
+        `Purchase Date: ${row.purchase_date || "—"}`,
+        `Purchase Price: ${money(row.purchase_price)}`,
+        `Estimated Value: ${money(row.estimated_value)}`,
+      ];
+    } else if (activeTab === "purchases") {
+      title = modelName(row.model_id);
+      details = [
+        `Date: ${row.purchase_date || "—"}`,
+        `Quantity: ${row.quantity || "—"}`,
+        `Unit Price: ${money(row.unit_price)}`,
+        `Total: ${money(row.total_amount)}`,
+        `Seller: ${row.seller || "—"}`,
+      ];
+    } else if (activeTab === "wishlist") {
+      title = modelName(row.model_id);
+      details = [
+        `Status: ${row.status || "want"}`,
+        `Priority: ${row.priority || "—"}`,
+        `Target Price: ${money(row.target_price)}`,
+      ];
+    } else {
+      title = row.location_name;
+      details = [row.description || "", row.notes || ""];
+    }
+
+    if (row.notes && activeTab !== "collection" && activeTab !== "purchases" && activeTab !== "wishlist" && activeTab !== "storage") {
+      details.push(row.notes);
+    }
+
+    if (activeTab === "storage" && row.notes) {
+      details.push(row.notes);
+    }
+
+    return (
+      <article className="settings-card" key={row.id}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: 14,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+            <h2 style={{ marginTop: 0 }}>{title}</h2>
+            {details.filter(Boolean).map((detail, index) => (
+              <p key={`${row.id}-${index}`} style={{ margin: "7px 0" }}>
+                {detail}
               </p>
-            )}
-            {item.notes && <p>{item.notes}</p>}
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
-    }
+            ))}
+          </div>
 
-    if (activeTab === "series") {
-      return data.series.length ? (
-        data.series.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{item.series_name}</h2>
-            <p>Year: {item.series_year || "—"}</p>
-            {item.description && <p>{item.description}</p>}
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
-    }
-
-    if (activeTab === "wishlist") {
-      return data.wishlist.length ? (
-        data.wishlist.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{modelName(item.model_id)}</h2>
-            <p>Status: {item.status || "Want"}</p>
-            <p>Priority: {item.priority || "—"}</p>
-            <p>
-              Target price: RM {Number(item.target_price || 0).toFixed(2)}
-            </p>
-            {item.notes && <p>{item.notes}</p>}
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
-    }
-
-    if (activeTab === "purchases") {
-      return data.purchases.length ? (
-        data.purchases.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{modelName(item.model_id)}</h2>
-            <p>Date: {item.purchase_date || "—"}</p>
-            <p>Quantity: {item.quantity || 0}</p>
-            <p>Unit price: RM {Number(item.unit_price || 0).toFixed(2)}</p>
-            <p>Total: RM {Number(item.total_amount || 0).toFixed(2)}</p>
-            <p>Seller: {item.seller || "—"}</p>
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
-    }
-
-    if (activeTab === "storage") {
-      return data.storage.length ? (
-        data.storage.map((item) => (
-          <article className="settings-card" key={item.id}>
-            <h2>{item.location_name}</h2>
-            {item.description && <p>{item.description}</p>}
-            {item.notes && <p>{item.notes}</p>}
-          </article>
-        ))
-      ) : (
-        <p>{emptyMessage}</p>
-      );
-    }
-
-    return null;
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => openEditForm(row)}
+              style={secondaryButton}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDelete(row)}
+              style={{
+                ...secondaryButton,
+                color: "#a3483d",
+                borderColor: "#e8c9c3",
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </article>
+    );
   }
-
-  const fieldStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "11px 13px",
-    border: "1px solid #e2ded5",
-    borderRadius: 10,
-    background: "#fff",
-    color: "#51483f",
-    fontFamily: "inherit",
-    fontSize: 14,
-    boxSizing: "border-box",
-  };
-
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    marginBottom: 7,
-    color: "#51483f",
-    fontSize: 13,
-    fontWeight: 600,
-  };
 
   return (
     <main className="settings-page">
@@ -380,16 +832,20 @@ export default function HotWheelsPage() {
                 <h2>{data.models.length}</h2>
               </div>
               <div>
+                <p className="eyebrow">SERIES</p>
+                <h2>{data.series.length}</h2>
+              </div>
+              <div>
                 <p className="eyebrow">WISHLIST</p>
                 <h2>{data.wishlist.length}</h2>
               </div>
               <div>
                 <p className="eyebrow">COLLECTION VALUE</p>
-                <h2>RM {totalValue.toFixed(2)}</h2>
+                <h2>{money(totalValue)}</h2>
               </div>
               <div>
                 <p className="eyebrow">TOTAL SPENT</p>
-                <h2>RM {totalSpent.toFixed(2)}</h2>
+                <h2>{money(totalSpent)}</h2>
               </div>
             </div>
           </section>
@@ -408,8 +864,10 @@ export default function HotWheelsPage() {
                 type="button"
                 onClick={() => {
                   setActiveTab(section.id);
-                  setShowModelForm(false);
+                  setSearch("");
+                  setFormOpen(false);
                   setError("");
+                  setNotice("");
                 }}
                 style={{
                   border: "1px solid #e2ded5",
@@ -429,6 +887,24 @@ export default function HotWheelsPage() {
             ))}
           </div>
 
+          {notice && (
+            <section
+              className="settings-card"
+              style={{ borderLeft: "4px solid #6b8b76" }}
+            >
+              <p style={{ margin: 0, color: "#526d61" }}>{notice}</p>
+            </section>
+          )}
+
+          {error && (
+            <section
+              className="settings-card"
+              style={{ borderLeft: "4px solid #b54735" }}
+            >
+              <p style={{ margin: 0, color: "#a3483d" }}>{error}</p>
+            </section>
+          )}
+
           <section>
             <div
               style={{
@@ -444,42 +920,40 @@ export default function HotWheelsPage() {
                 {sections.find((section) => section.id === activeTab)?.label}
               </h2>
 
-              {activeTab === "models" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowModelForm(!showModelForm);
-                    setError("");
-                  }}
-                  style={{
-                    border: "none",
-                    borderRadius: 10,
-                    padding: "10px 16px",
-                    background: "#b66e4e",
-                    color: "#fff",
-                    fontFamily: "inherit",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  {showModelForm ? "Cancel" : "+ Add New Model"}
-                </button>
-              )}
+              <button type="button" onClick={openAddForm} style={primaryButton}>
+                + Add New
+              </button>
             </div>
 
-            {error && (
-              <section className="settings-card">
-                <p style={{ color: "#b54735" }}>{error}</p>
-              </section>
-            )}
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={`Search ${sections.find((section) => section.id === activeTab)?.label}...`}
+              style={{ ...inputStyle, marginBottom: 18 }}
+            />
 
-            {activeTab === "models" && showModelForm && (
+            {formOpen && (
               <form
-                onSubmit={handleAddModel}
+                onSubmit={handleSave}
                 className="settings-card"
                 style={{ marginBottom: 20 }}
               >
-                <h2 style={{ marginTop: 0 }}>Add New Model</h2>
+                <h2 style={{ marginTop: 0 }}>
+                  {editingId ? "Edit Record" : `Add ${sections.find((section) => section.id === activeTab)?.label}`}
+                </h2>
+
+                {activeTab === "models" && data.series.length === 0 && (
+                  <p style={{ color: "#8a6a45", fontSize: 13 }}>
+                    You can add a Series first, or leave this field empty.
+                  </p>
+                )}
+
+                {activeTab === "collection" && data.storage.length === 0 && (
+                  <p style={{ color: "#8a6a45", fontSize: 13 }}>
+                    You can add Storage Locations first, or leave this field empty.
+                  </p>
+                )}
 
                 <div
                   style={{
@@ -488,196 +962,53 @@ export default function HotWheelsPage() {
                     gap: 16,
                   }}
                 >
-                  <div>
-                    <label style={labelStyle}>Model Name *</label>
-                    <input
-                      required
-                      value={modelForm.model_name}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          model_name: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. Porsche 911 Carrera"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Toy Number</label>
-                    <input
-                      value={modelForm.toy_number}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          toy_number: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. 125/250"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Model Year</label>
-                    <input
-                      type="number"
-                      min="1950"
-                      max="2100"
-                      value={modelForm.model_year}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          model_year: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. 2026"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Scale</label>
-                    <input
-                      value={modelForm.scale}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          scale: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. 1:64"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Color</label>
-                    <input
-                      value={modelForm.color}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          color: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. Red"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Variation</label>
-                    <input
-                      value={modelForm.variation}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          variation: event.target.value,
-                        })
-                      }
-                      placeholder="e.g. Regular, Treasure Hunt"
-                      style={fieldStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Series</label>
-                    <select
-                      value={modelForm.series_id}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          series_id: event.target.value,
-                        })
-                      }
-                      style={fieldStyle}
-                    >
-                      <option value="">No Series</option>
-                      {data.series.map((series) => (
-                        <option key={series.id} value={series.id}>
-                          {series.series_name}
-                          {series.series_year
-                            ? ` (${series.series_year})`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Notes</label>
-                    <textarea
-                      value={modelForm.notes}
-                      onChange={(event) =>
-                        setModelForm({
-                          ...modelForm,
-                          notes: event.target.value,
-                        })
-                      }
-                      placeholder="Additional model details..."
-                      rows={3}
-                      style={{
-                        ...fieldStyle,
-                        resize: "vertical",
-                      }}
-                    />
-                  </div>
+                  {fieldDefinitions[activeTab].map(renderField)}
                 </div>
 
                 <div
                   style={{
                     display: "flex",
                     justifyContent: "flex-end",
+                    flexWrap: "wrap",
                     gap: 10,
                     marginTop: 20,
                   }}
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowModelForm(false);
-                      setModelForm(initialModelForm);
-                      setError("");
-                    }}
-                    disabled={savingModel}
-                    style={{
-                      border: "1px solid #e2ded5",
-                      borderRadius: 10,
-                      padding: "10px 16px",
-                      background: "#fff",
-                      color: "#51483f",
-                      fontFamily: "inherit",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
+                    onClick={closeForm}
+                    disabled={saving}
+                    style={secondaryButton}
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    disabled={savingModel}
+                    disabled={saving}
                     style={{
-                      border: "none",
-                      borderRadius: 10,
-                      padding: "10px 18px",
-                      background: "#b66e4e",
-                      color: "#fff",
-                      fontFamily: "inherit",
-                      fontWeight: 600,
-                      cursor: savingModel ? "wait" : "pointer",
-                      opacity: savingModel ? 0.7 : 1,
+                      ...primaryButton,
+                      opacity: saving ? 0.7 : 1,
+                      cursor: saving ? "wait" : "pointer",
                     }}
                   >
-                    {savingModel ? "Saving..." : "Save Model"}
+                    {saving ? "Saving..." : editingId ? "Save Changes" : "Save Record"}
                   </button>
                 </div>
               </form>
             )}
 
-            {renderRows()}
+            {visibleRows.length ? (
+              visibleRows.map(renderCard)
+            ) : (
+              <section className="settings-card">
+                <p style={{ margin: 0, color: "#82776c" }}>
+                  {search
+                    ? "No matching records found."
+                    : "No records yet. Select Add New to create your first record."}
+                </p>
+              </section>
+            )}
           </section>
         </>
       )}
