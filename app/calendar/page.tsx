@@ -470,7 +470,6 @@ export default function CalendarPage() {
     [supabase, authUserId]
   );
 
-  // Fixed: create fresh recurrence rows without copying the old database ID.
   const extendNeverEndingSeries = useCallback(
     async (rows: DbRow[]) => {
       const groups = new Map<string, DbRow[]>();
@@ -537,8 +536,6 @@ export default function CalendarPage() {
         while (nextDate <= limit && safety < 20000) {
           const date = dateKey(nextDate);
 
-          // Explicitly construct a new database row.
-          // Do not include id, created_at or updated_at.
           const newRow: DbRow = {
             household_id: template.household_id,
             title: template.title,
@@ -1066,10 +1063,40 @@ export default function CalendarPage() {
               (item) => item.recurrenceSeriesId === seriesId
             );
 
+            if (seriesEvents.length === 0) {
+              throw new Error("No events were found in this series.");
+            }
+
             const firstDate = seriesEvents
               .map((item) => item.date)
               .sort()[0];
 
+            // Calculate how far the selected occurrence was moved.
+            // Apply the same date shift to the entire series.
+            const selectedOldDate = parseDate(selectedEvent.date);
+            const selectedNewDate = parseDate(newDate);
+
+            const shiftDays = Math.round(
+              (selectedNewDate.getTime() -
+                selectedOldDate.getTime()) /
+                86400000
+            );
+
+            const shiftedFirstDate = dateKey(
+              addDays(parseDate(firstDate), shiftDays)
+            );
+
+            // Keep the Until Date aligned with the shifted series.
+            const shiftedRecurrenceEnd = newRecurrenceEnd
+              ? dateKey(
+                  addDays(
+                    parseDate(newRecurrenceEnd),
+                    shiftDays
+                  )
+                )
+              : "";
+
+            // Remove the old series before recreating it.
             const { error: deleteError } = await supabase
               .from("calendar_events")
               .delete()
@@ -1077,12 +1104,14 @@ export default function CalendarPage() {
 
             if (deleteError) throw deleteError;
 
+            // Recreate every occurrence using the shifted first date.
+            // insertRecurringSeries also preserves the event duration.
             await insertRecurringSeries(
-              firstDate,
+              shiftedFirstDate,
               seriesId,
               frequency,
               newInterval,
-              newRecurrenceEnd
+              shiftedRecurrenceEnd
             );
           }
         }
