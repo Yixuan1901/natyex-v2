@@ -41,11 +41,11 @@ const modules = [
     theme: "shopping",
   },
   {
-    name: "MBTS",
-    description: "Manage your MBTS activities and records",
-    icon: "📚",
-    href: "/mbts",
-    theme: "mbts",
+    name: "Goals",
+    description: "Track your goals and milestones",
+    icon: "🎯",
+    href: "/goals",
+    theme: "goals",
   },
   {
     name: "Hot Wheels",
@@ -55,11 +55,11 @@ const modules = [
     theme: "hot-wheels",
   },
   {
-    name: "Goals",
-    description: "Track your goals and milestones",
-    icon: "🎯",
-    href: "/goals",
-    theme: "goals",
+    name: "MBTS",
+    description: "Manage your MBTS activities and records",
+    icon: "📚",
+    href: "/mbts",
+    theme: "mbts",
   },
 ];
 
