@@ -498,7 +498,22 @@ export default function ShoppingPage() {
 
   return (
     <main className="settings-page">
-      <a href="/" className="back-link" style={{ marginBottom: 16, display: "inline-block" }}>
+      <a
+        href="/"
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          marginBottom: 16,
+          padding: "8px 14px",
+          borderRadius: 10,
+          background: "#e8eee9",
+          color: "#526d61",
+          textDecoration: "none",
+          fontSize: 13,
+          fontWeight: 600,
+        }}
+      >
         ← Dashboard
       </a>
 
