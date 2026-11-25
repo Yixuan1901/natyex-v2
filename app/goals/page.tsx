@@ -108,6 +108,28 @@ const cardStyle: React.CSSProperties = {
   marginBottom: 14,
 };
 
+const modalOverlayStyle: React.CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 1000,
+  background: "rgba(45, 40, 33, 0.48)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 16,
+};
+
+const modalStyle: React.CSSProperties = {
+  width: "100%",
+  maxWidth: 650,
+  maxHeight: "90vh",
+  overflowY: "auto",
+  background: "#fff",
+  borderRadius: 18,
+  padding: 24,
+  boxShadow: "0 20px 60px rgba(0,0,0,0.2)",
+};
+
 function formatDate(value: string | null) {
   if (!value) return "No target date";
 
@@ -302,6 +324,12 @@ export default function GoalsPage() {
     setGoalFormOpen(false);
   }
 
+  function openNewGoal() {
+    resetGoalForm();
+    setError("");
+    setGoalFormOpen(true);
+  }
+
   function openGoalEdit(goal: Goal) {
     setEditingGoal(goal);
     setGoalTitle(goal.title);
@@ -312,9 +340,9 @@ export default function GoalsPage() {
     setGoalStatus(goal.status || "not_started");
     setGoalProgress(String(goal.progress_percent ?? 0));
     setGoalRemark(goal.progress_remark || "");
+    setError("");
     setGoalFormOpen(true);
     setActiveTab("goals");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function saveGoal(event: React.FormEvent<HTMLFormElement>) {
@@ -435,6 +463,12 @@ export default function GoalsPage() {
     setMilestoneFormOpen(false);
   }
 
+  function openNewMilestone() {
+    resetMilestoneForm();
+    setError("");
+    setMilestoneFormOpen(true);
+  }
+
   function openMilestoneEdit(item: Milestone) {
     setEditingMilestone(item);
     setSelectedGoalId(item.goal_id);
@@ -442,6 +476,7 @@ export default function GoalsPage() {
     setMilestoneDescription(item.description || "");
     setMilestoneDate(item.target_date || "");
     setMilestoneStatus(item.status || "not_started");
+    setError("");
     setMilestoneFormOpen(true);
   }
 
@@ -609,6 +644,7 @@ export default function GoalsPage() {
               >
                 {goal.belongs_to || "NATYEX"}
               </span>
+
               <span
                 style={{
                   padding: "4px 9px",
@@ -647,6 +683,7 @@ export default function GoalsPage() {
             >
               Edit
             </button>
+
             <button
               type="button"
               disabled={saving}
@@ -798,7 +835,7 @@ export default function GoalsPage() {
             </section>
           )}
 
-          {error && householdId && (
+          {error && householdId && !goalFormOpen && !milestoneFormOpen && (
             <section
               className="settings-card"
               style={{ borderLeft: "4px solid #b54735" }}
@@ -858,10 +895,7 @@ export default function GoalsPage() {
           >
             <button
               type="button"
-              onClick={() => {
-                setActiveTab("goals");
-                resetGoalForm();
-              }}
+              onClick={() => setActiveTab("goals")}
               style={{
                 ...primaryButton,
                 background: activeTab === "goals" ? "#a58b61" : "#fff",
@@ -906,167 +940,12 @@ export default function GoalsPage() {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (goalFormOpen) {
-                      resetGoalForm();
-                    } else {
-                      resetGoalForm();
-                      setGoalFormOpen(true);
-                    }
-                  }}
+                  onClick={openNewGoal}
                   style={primaryButton}
                 >
                   + Add Goal
                 </button>
               </div>
-
-              {goalFormOpen && (
-                <form
-                  onSubmit={saveGoal}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: 12,
-                    marginTop: 20,
-                    padding: 16,
-                    borderRadius: 12,
-                    background: "#faf8f4",
-                  }}
-                >
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <h3 style={{ margin: 0 }}>
-                      {editingGoal ? "Edit Goal" : "New Goal"}
-                    </h3>
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Goal Title *</label>
-                    <input
-                      value={goalTitle}
-                      onChange={(e) => setGoalTitle(e.target.value)}
-                      placeholder="What do you want to achieve?"
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Description</label>
-                    <textarea
-                      value={goalDescription}
-                      onChange={(e) => setGoalDescription(e.target.value)}
-                      placeholder="Describe your goal..."
-                      rows={3}
-                      style={{ ...inputStyle, resize: "vertical" }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Belongs To *</label>
-                    <select
-                      value={goalOwner}
-                      onChange={(e) => setGoalOwner(e.target.value)}
-                      style={inputStyle}
-                    >
-                      {owners.map((owner) => (
-                        <option key={owner} value={owner}>
-                          {owner}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Goal Year *</label>
-                    <input
-                      type="number"
-                      min="2000"
-                      max="2100"
-                      value={goalYear}
-                      onChange={(e) => setGoalYear(e.target.value)}
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Target Date</label>
-                    <input
-                      type="date"
-                      value={goalTargetDate}
-                      onChange={(e) => setGoalTargetDate(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Status</label>
-                    <select
-                      value={goalStatus}
-                      onChange={(e) => setGoalStatus(e.target.value as GoalStatus)}
-                      style={inputStyle}
-                    >
-                      {goalStatuses.map((status) => (
-                        <option key={status.value} value={status.value}>
-                          {status.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Progress (%)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={goalProgress}
-                      onChange={(e) => setGoalProgress(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Progress Remark</label>
-                    <textarea
-                      value={goalRemark}
-                      onChange={(e) => setGoalRemark(e.target.value)}
-                      placeholder="Record your latest progress..."
-                      rows={2}
-                      style={{ ...inputStyle, resize: "vertical" }}
-                    />
-                  </div>
-
-                  <div
-                    style={{
-                      gridColumn: "1 / -1",
-                      display: "flex",
-                      gap: 8,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      style={primaryButton}
-                    >
-                      {saving
-                        ? "Saving..."
-                        : editingGoal
-                          ? "Save Changes"
-                          : "Create Goal"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetGoalForm}
-                      style={secondaryButton}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
 
               <div
                 style={{
@@ -1167,6 +1046,7 @@ export default function GoalsPage() {
                     {milestones.length}
                   </h2>
                 </div>
+
                 <div
                   style={{
                     flex: 1,
@@ -1236,121 +1116,15 @@ export default function GoalsPage() {
                   <h3 style={{ margin: 0, color: "#51483f" }}>
                     Goal Milestones
                   </h3>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      if (milestoneFormOpen) {
-                        resetMilestoneForm();
-                      } else {
-                        resetMilestoneForm();
-                        setMilestoneFormOpen(true);
-                      }
-                    }}
+                    onClick={openNewMilestone}
                     style={primaryButton}
                   >
                     + Add Milestone
                   </button>
                 </div>
-              )}
-
-              {milestoneFormOpen && selectedGoalId && (
-                <form
-                  onSubmit={saveMilestone}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: 12,
-                    marginTop: 16,
-                    padding: 16,
-                    borderRadius: 12,
-                    background: "#faf8f4",
-                  }}
-                >
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <h3 style={{ margin: 0 }}>
-                      {editingMilestone ? "Edit Milestone" : "New Milestone"}
-                    </h3>
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Milestone Title *</label>
-                    <input
-                      value={milestoneTitle}
-                      onChange={(e) => setMilestoneTitle(e.target.value)}
-                      placeholder="What is the next achievement?"
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Description</label>
-                    <textarea
-                      value={milestoneDescription}
-                      onChange={(e) =>
-                        setMilestoneDescription(e.target.value)
-                      }
-                      placeholder="Optional details..."
-                      rows={2}
-                      style={{ ...inputStyle, resize: "vertical" }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Target Date</label>
-                    <input
-                      type="date"
-                      value={milestoneDate}
-                      onChange={(e) => setMilestoneDate(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Status</label>
-                    <select
-                      value={milestoneStatus}
-                      onChange={(e) =>
-                        setMilestoneStatus(e.target.value as MilestoneStatus)
-                      }
-                      style={inputStyle}
-                    >
-                      {milestoneStatuses.map((status) => (
-                        <option key={status.value} value={status.value}>
-                          {status.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div
-                    style={{
-                      gridColumn: "1 / -1",
-                      display: "flex",
-                      gap: 8,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      style={primaryButton}
-                    >
-                      {saving
-                        ? "Saving..."
-                        : editingMilestone
-                          ? "Save Changes"
-                          : "Add Milestone"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetMilestoneForm}
-                      style={secondaryButton}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
               )}
 
               {!selectedGoalId ? (
@@ -1527,6 +1301,368 @@ export default function GoalsPage() {
         </>
       )}
 
+      {/* Goal Popup */}
+      {goalFormOpen && (
+        <div
+          style={modalOverlayStyle}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !saving) resetGoalForm();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="goal-modal-title"
+            style={modalStyle}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 20,
+                paddingBottom: 14,
+                borderBottom: "1px solid #eee9e1",
+              }}
+            >
+              <div>
+                <p className="eyebrow">PERSONAL DEVELOPMENT</p>
+                <h2
+                  id="goal-modal-title"
+                  style={{ color: "#51483f", margin: "5px 0 0" }}
+                >
+                  {editingGoal ? "Edit Goal" : "Add New Goal"}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={saving}
+                onClick={resetGoalForm}
+                style={{
+                  ...secondaryButton,
+                  width: 36,
+                  height: 36,
+                  padding: 0,
+                  fontSize: 20,
+                  borderRadius: "50%",
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {error && (
+              <p style={{ color: "#a3483d", fontSize: 13 }}>{error}</p>
+            )}
+
+            <form
+              onSubmit={saveGoal}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: 14,
+              }}
+            >
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Goal Title *</label>
+                <input
+                  value={goalTitle}
+                  onChange={(e) => setGoalTitle(e.target.value)}
+                  placeholder="What do you want to achieve?"
+                  required
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Description</label>
+                <textarea
+                  value={goalDescription}
+                  onChange={(e) => setGoalDescription(e.target.value)}
+                  placeholder="Describe your goal..."
+                  rows={3}
+                  style={{ ...inputStyle, resize: "vertical" }}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Belongs To *</label>
+                <select
+                  value={goalOwner}
+                  onChange={(e) => setGoalOwner(e.target.value)}
+                  style={inputStyle}
+                >
+                  {owners.map((owner) => (
+                    <option key={owner} value={owner}>
+                      {owner}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Goal Year *</label>
+                <input
+                  type="number"
+                  min="2000"
+                  max="2100"
+                  value={goalYear}
+                  onChange={(e) => setGoalYear(e.target.value)}
+                  required
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Target Date</label>
+                <input
+                  type="date"
+                  value={goalTargetDate}
+                  onChange={(e) => setGoalTargetDate(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Status</label>
+                <select
+                  value={goalStatus}
+                  onChange={(e) => setGoalStatus(e.target.value as GoalStatus)}
+                  style={inputStyle}
+                >
+                  {goalStatuses.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Progress (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={goalProgress}
+                  onChange={(e) => setGoalProgress(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Progress Remark</label>
+                <textarea
+                  value={goalRemark}
+                  onChange={(e) => setGoalRemark(e.target.value)}
+                  placeholder="Record your latest progress..."
+                  rows={2}
+                  style={{ ...inputStyle, resize: "vertical" }}
+                />
+              </div>
+
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  paddingTop: 8,
+                  borderTop: "1px solid #eee9e1",
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={resetGoalForm}
+                  style={secondaryButton}
+                >
+                  Cancel
+                </button>
+
+                <button type="submit" disabled={saving} style={primaryButton}>
+                  {saving
+                    ? "Saving..."
+                    : editingGoal
+                      ? "Save Changes"
+                      : "Create Goal"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Milestone Popup */}
+      {milestoneFormOpen && (
+        <div
+          style={modalOverlayStyle}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !saving) {
+              resetMilestoneForm();
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="milestone-modal-title"
+            style={modalStyle}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 20,
+                paddingBottom: 14,
+                borderBottom: "1px solid #eee9e1",
+              }}
+            >
+              <div>
+                <p className="eyebrow">GOAL MILESTONES</p>
+                <h2
+                  id="milestone-modal-title"
+                  style={{ color: "#51483f", margin: "5px 0 0" }}
+                >
+                  {editingMilestone ? "Edit Milestone" : "Add New Milestone"}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={saving}
+                onClick={resetMilestoneForm}
+                style={{
+                  ...secondaryButton,
+                  width: 36,
+                  height: 36,
+                  padding: 0,
+                  fontSize: 20,
+                  borderRadius: "50%",
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {error && (
+              <p style={{ color: "#a3483d", fontSize: 13 }}>{error}</p>
+            )}
+
+            <form
+              onSubmit={saveMilestone}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: 14,
+              }}
+            >
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Goal</label>
+                <div
+                  style={{
+                    padding: "11px 13px",
+                    borderRadius: 10,
+                    background: "#f3eee3",
+                    color: "#74664f",
+                    fontSize: 13,
+                  }}
+                >
+                  {selectedGoal?.title || "Selected Goal"}
+                </div>
+              </div>
+
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Milestone Title *</label>
+                <input
+                  value={milestoneTitle}
+                  onChange={(e) => setMilestoneTitle(e.target.value)}
+                  placeholder="What is the next achievement?"
+                  required
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Description</label>
+                <textarea
+                  value={milestoneDescription}
+                  onChange={(e) => setMilestoneDescription(e.target.value)}
+                  placeholder="Optional details..."
+                  rows={3}
+                  style={{ ...inputStyle, resize: "vertical" }}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Target Date</label>
+                <input
+                  type="date"
+                  value={milestoneDate}
+                  onChange={(e) => setMilestoneDate(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Status</label>
+                <select
+                  value={milestoneStatus}
+                  onChange={(e) =>
+                    setMilestoneStatus(e.target.value as MilestoneStatus)
+                  }
+                  style={inputStyle}
+                >
+                  {milestoneStatuses.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  paddingTop: 8,
+                  borderTop: "1px solid #eee9e1",
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={resetMilestoneForm}
+                  style={secondaryButton}
+                >
+                  Cancel
+                </button>
+
+                <button type="submit" disabled={saving} style={primaryButton}>
+                  {saving
+                    ? "Saving..."
+                    : editingMilestone
+                      ? "Save Changes"
+                      : "Add Milestone"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Back to Top */}
       <button
         type="button"
         aria-label="Back to top"
