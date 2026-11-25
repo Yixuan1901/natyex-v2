@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -359,7 +360,7 @@ export default function CalendarPage() {
 
       try {
         const response = await fetch(
-          https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}&state=PNG
+          `https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}&state=PNG`
         );
 
         if (!response.ok) {
@@ -370,7 +371,7 @@ export default function CalendarPage() {
         const records = getHolidayRecords(payload);
 
         if (records.length === 0) {
-          setHolidayMessage(No public holiday records were returned for ${year}.);
+          setHolidayMessage(`No public holiday records were returned for ${year}.`);
           return;
         }
 
@@ -400,7 +401,7 @@ export default function CalendarPage() {
 
           if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || !title) continue;
 
-          const key = png-${dateValue}-${slugify(title)};
+          const key = `png-${dateValue}-${slugify(title)}`;
           if (existingKeys.has(key)) continue;
 
           rows.push({
@@ -435,7 +436,7 @@ export default function CalendarPage() {
           if (error) throw error;
         }
 
-        setHolidayMessage(Penang public holidays ${year} are synchronised.);
+        setHolidayMessage(`Penang public holidays ${year} are synchronised.`);
       } catch (error: any) {
         setHolidayMessage(error?.message || "Public holiday synchronisation failed.");
       }
@@ -585,7 +586,7 @@ export default function CalendarPage() {
       await extendNeverEndingSeries(allRows || []);
     } catch (error: any) {
       setErrorMessage(
-        Recurring events could not be extended: ${error?.message || "Unknown error"}
+        `Recurring events could not be extended: ${error?.message || "Unknown error"}`
       );
     }
 
@@ -1268,7 +1269,7 @@ export default function CalendarPage() {
         <div className="calendar-owner-filters">
           {["All Events", ...owners].map((owner) => (
             <button
-              className={calendar-filter-chip ${ownerFilter === owner ? "active" : ""}}
+              className={`calendar-filter-chip ${ownerFilter === owner ? "active" : ""}`}
               key={owner}
               onClick={() => setOwnerFilter(owner)}
               type="button"
@@ -1310,7 +1311,7 @@ export default function CalendarPage() {
         <div className="calendar-board-header">
           <div>
             <h2>{heading}</h2>
-            <p>{loading ? "Loading events..." : ${filteredEvents.length} events shown}</p>
+            <p>{loading ? "Loading events..." : `${filteredEvents.length} events shown`}</p>
           </div>
 
           <div className="calendar-navigation">
@@ -1334,7 +1335,7 @@ export default function CalendarPage() {
           </div>
         )}
 
-        <div className={calendar-grid calendar-grid-${view.toLowerCase()}}>
+        <div className={`calendar-grid calendar-grid-${view.toLowerCase()}`}>
           {days.map((day) => {
             const dayEvents = eventsForDay(day);
             const isToday = dateKey(day) === dateKey(new Date());
@@ -1359,13 +1360,13 @@ export default function CalendarPage() {
                 <div className="calendar-day-events">
                   {dayEvents.map((event) => (
                     <div
-                      className={calendar-event calendar-event-owner-${slugify(event.owner)}}
-                      key={${event.id}-${dateKey(day)}}
+                      className={`calendar-event calendar-event-owner-${slugify(event.owner)}`}
+                      key={`${event.id}-${dateKey(day)}`}
                       style={{
                         borderLeftColor: event.color,
-                        backgroundColor: ${event.color}20,
+                        backgroundColor: `${event.color}20`,
                       }}
-                      title={${event.title} · ${event.owner}}
+                      title={`${event.title} · ${event.owner}`}
                     >
                       {event.time && (
                         <span className="calendar-event-time">{event.time}</span>
@@ -1385,7 +1386,7 @@ export default function CalendarPage() {
                           type="button"
                           className="calendar-event-action-edit"
                           onClick={() => startEditing(event)}
-                          aria-label={Edit ${event.title}}
+                          aria-label={`Edit ${event.title}`}
                           title="Edit"
                           style={{
                             border: "1px solid #9ba99f",
@@ -1405,7 +1406,7 @@ export default function CalendarPage() {
                             type="button"
                             className="calendar-event-action-reset"
                             onClick={() => resetHoliday(event)}
-                            aria-label={Reset ${event.title}}
+                            aria-label={`Reset ${event.title}`}
                             title="Reset"
                             style={{
                               border: "1px solid #b9a58c",
@@ -1425,7 +1426,7 @@ export default function CalendarPage() {
                           type="button"
                           className="calendar-event-action-delete"
                           onClick={() => deleteEvent(event)}
-                          aria-label={Delete ${event.title}}
+                          aria-label={`Delete ${event.title}`}
                           title="Delete"
                           style={{
                             border: "1px solid #c99b91",
