@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -228,33 +227,6 @@ function formatFullDate(date: Date) {
   });
 }
 
-function formatShortDate(date: Date) {
-  return date.toLocaleDateString("en-MY", {
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function formatWeekRange(days: Date[]) {
-  if (days.length < 7) return "";
-
-  const first = days[0];
-  const last = days[6];
-
-  if (first.getFullYear() !== last.getFullYear()) {
-    return `${formatShortDate(first)} ${first.getFullYear()} – ${formatShortDate(last)} ${last.getFullYear()}`;
-  }
-
-  if (first.getMonth() === last.getMonth()) {
-    return `${first.getDate()} – ${last.getDate()} ${last.toLocaleDateString("en-MY", {
-      month: "long",
-      year: "numeric",
-    })}`;
-  }
-
-  return `${formatShortDate(first)} – ${formatShortDate(last)} ${last.getFullYear()}`;
-}
-
 function mapDatabaseEvent(row: DbRow): CalendarEvent {
   const owner = dbToOwner[row.calendar_owner] || "Household";
 
@@ -306,7 +278,6 @@ export default function CalendarPage() {
 
   const [view, setView] = useState<View>("Month");
   const [currentDate, setCurrentDate] = useState(() => new Date());
-  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [ownerFilter, setOwnerFilter] = useState("All Events");
   const [typeFilter, setTypeFilter] = useState("All Types");
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -388,7 +359,7 @@ export default function CalendarPage() {
 
       try {
         const response = await fetch(
-          `https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}&state=PNG`
+          https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}&state=PNG
         );
 
         if (!response.ok) {
@@ -399,7 +370,7 @@ export default function CalendarPage() {
         const records = getHolidayRecords(payload);
 
         if (records.length === 0) {
-          setHolidayMessage(`No public holiday records were returned for ${year}.`);
+          setHolidayMessage(No public holiday records were returned for ${year}.);
           return;
         }
 
@@ -429,7 +400,7 @@ export default function CalendarPage() {
 
           if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || !title) continue;
 
-          const key = `png-${dateValue}-${slugify(title)}`;
+          const key = png-${dateValue}-${slugify(title)};
           if (existingKeys.has(key)) continue;
 
           rows.push({
@@ -464,7 +435,7 @@ export default function CalendarPage() {
           if (error) throw error;
         }
 
-        setHolidayMessage(`Penang public holidays ${year} are synchronised.`);
+        setHolidayMessage(Penang public holidays ${year} are synchronised.);
       } catch (error: any) {
         setHolidayMessage(error?.message || "Public holiday synchronisation failed.");
       }
@@ -614,7 +585,7 @@ export default function CalendarPage() {
       await extendNeverEndingSeries(allRows || []);
     } catch (error: any) {
       setErrorMessage(
-        `Recurring events could not be extended: ${error?.message || "Unknown error"}`
+        Recurring events could not be extended: ${error?.message || "Unknown error"}
       );
     }
 
@@ -673,12 +644,7 @@ export default function CalendarPage() {
         ? getWeekDays(currentDate)
         : [currentDate];
 
-  const heading =
-    view === "Day"
-      ? formatFullDate(currentDate)
-      : view === "Week"
-        ? formatWeekRange(getWeekDays(currentDate))
-        : formatMonth(currentDate);
+  const heading = view === "Day" ? formatFullDate(currentDate) : formatMonth(currentDate);
 
   function navigate(direction: number) {
     const next = new Date(currentDate);
@@ -688,7 +654,6 @@ export default function CalendarPage() {
     if (view === "Day") next.setDate(next.getDate() + direction);
 
     setCurrentDate(next);
-    setSelectedDate(dateKey(next));
   }
 
   function resetForm() {
@@ -1035,87 +1000,10 @@ export default function CalendarPage() {
   function eventsForDay(day: Date) {
     const key = dateKey(day);
 
-    return filteredEvents
-      .filter((event) => {
-        const lastDate = event.endDate || event.date;
-        return event.date <= key && lastDate >= key;
-      })
-      .sort((a, b) => {
-        if (!a.time && b.time) return -1;
-        if (a.time && !b.time) return 1;
-        return a.time.localeCompare(b.time);
-      });
-  }
-
-  const selectedDay = parseDate(selectedDate);
-  const selectedDayEvents = eventsForDay(selectedDay);
-
-  function renderEventCard(event: CalendarEvent, compact = false) {
-    return (
-      <div
-        className={`calendar-event calendar-event-owner-${slugify(event.owner)} ${compact ? "calendar-event-compact" : ""}`}
-        key={`${event.id}-${selectedDate}-${compact ? "compact" : "full"}`}
-        style={{
-          borderLeftColor: event.color,
-          backgroundColor: `${event.color}20`,
-        }}
-        title={`${event.title} · ${event.owner}`}
-      >
-        <div className="calendar-event-main">
-          {event.time && (
-            <span className="calendar-event-time">
-              {event.time}
-              {event.endTime ? ` – ${event.endTime}` : ""}
-            </span>
-          )}
-
-          <span className="calendar-event-title">{event.title}</span>
-          <span className="calendar-event-owner">{event.owner}</span>
-        </div>
-
-        {!compact && event.description && (
-          <span className="calendar-event-description">
-            {event.description}
-          </span>
-        )}
-
-        {!compact && (
-          <div className="calendar-event-actions">
-            <button
-              type="button"
-              className="calendar-event-action-edit"
-              onClick={() => startEditing(event)}
-              aria-label={`Edit ${event.title}`}
-              title="Edit"
-            >
-              Edit
-            </button>
-
-            {event.isPublicHoliday && (
-              <button
-                type="button"
-                className="calendar-event-action-reset"
-                onClick={() => resetHoliday(event)}
-                aria-label={`Reset ${event.title}`}
-                title="Reset"
-              >
-                Reset
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="calendar-event-action-delete"
-              onClick={() => deleteEvent(event)}
-              aria-label={`Delete ${event.title}`}
-              title="Delete"
-            >
-              Delete
-            </button>
-          </div>
-        )}
-      </div>
-    );
+    return filteredEvents.filter((event) => {
+      const lastDate = event.endDate || event.date;
+      return event.date <= key && lastDate >= key;
+    });
   }
 
   return (
@@ -1380,7 +1268,7 @@ export default function CalendarPage() {
         <div className="calendar-owner-filters">
           {["All Events", ...owners].map((owner) => (
             <button
-              className={`calendar-filter-chip ${ownerFilter === owner ? "active" : ""}`}
+              className={calendar-filter-chip ${ownerFilter === owner ? "active" : ""}}
               key={owner}
               onClick={() => setOwnerFilter(owner)}
               type="button"
@@ -1409,10 +1297,7 @@ export default function CalendarPage() {
                 key={item}
                 type="button"
                 className={view === item ? "active" : ""}
-                onClick={() => {
-                  setView(item);
-                  setSelectedDate(dateKey(currentDate));
-                }}
+                onClick={() => setView(item)}
               >
                 {item}
               </button>
@@ -1421,26 +1306,15 @@ export default function CalendarPage() {
         </div>
       </section>
 
-      <section className={`calendar-board calendar-board-${view.toLowerCase()}`}>
+      <section className="calendar-board">
         <div className="calendar-board-header">
           <div>
             <h2>{heading}</h2>
-            <p>
-              {loading
-                ? "Loading events..."
-                : `${filteredEvents.length} events shown`}
-            </p>
+            <p>{loading ? "Loading events..." : ${filteredEvents.length} events shown}</p>
           </div>
 
           <div className="calendar-navigation">
-            <button
-              type="button"
-              onClick={() => {
-                const today = new Date();
-                setCurrentDate(today);
-                setSelectedDate(dateKey(today));
-              }}
-            >
+            <button type="button" onClick={() => setCurrentDate(new Date())}>
               Today
             </button>
             <button type="button" aria-label="Previous" onClick={() => navigate(-1)}>
@@ -1460,497 +1334,124 @@ export default function CalendarPage() {
           </div>
         )}
 
-        <div className={`calendar-grid calendar-grid-${view.toLowerCase()}`}>
+        <div className={calendar-grid calendar-grid-${view.toLowerCase()}}>
           {days.map((day) => {
             const dayEvents = eventsForDay(day);
-            const key = dateKey(day);
-            const isToday = key === dateKey(new Date());
+            const isToday = dateKey(day) === dateKey(new Date());
             const isCurrentMonth = day.getMonth() === currentDate.getMonth();
-            const isSelected = key === selectedDate;
 
             return (
               <div
-                key={key}
+                key={dateKey(day)}
                 className={[
                   "calendar-day",
                   isToday ? "is-today" : "",
-                  isSelected ? "is-selected" : "",
                   view === "Month" && !isCurrentMonth ? "outside-month" : "",
                 ].join(" ")}
-                onClick={() => {
-                  if (view === "Month") setSelectedDate(key);
-                }}
-                role={view === "Month" ? "button" : undefined}
-                tabIndex={view === "Month" ? 0 : undefined}
-                onKeyDown={(event) => {
-                  if (
-                    view === "Month" &&
-                    (event.key === "Enter" || event.key === " ")
-                  ) {
-                    event.preventDefault();
-                    setSelectedDate(key);
-                  }
-                }}
               >
                 <div className="calendar-day-heading">
-                  <span className="calendar-day-label">
-                    <span className="calendar-day-weekday">
-                      {weekdays[day.getDay()]}
-                    </span>
-                    <span className="calendar-day-number">{day.getDate()}</span>
-                  </span>
-
+                  <span className="calendar-day-number">{day.getDate()}</span>
                   {dayEvents.length > 0 && (
                     <span className="calendar-event-count">{dayEvents.length}</span>
                   )}
                 </div>
 
                 <div className="calendar-day-events">
-                  {dayEvents.map((event) => renderEventCard(event, view === "Month"))}
+                  {dayEvents.map((event) => (
+                    <div
+                      className={calendar-event calendar-event-owner-${slugify(event.owner)}}
+                      key={${event.id}-${dateKey(day)}}
+                      style={{
+                        borderLeftColor: event.color,
+                        backgroundColor: ${event.color}20,
+                      }}
+                      title={${event.title} · ${event.owner}}
+                    >
+                      {event.time && (
+                        <span className="calendar-event-time">{event.time}</span>
+                      )}
+
+                      <span className="calendar-event-title">{event.title}</span>
+                      <span className="calendar-event-owner">{event.owner}</span>
+
+                      {event.description && (
+                        <span className="calendar-event-description">
+                          {event.description}
+                        </span>
+                      )}
+
+                      <div className="calendar-event-actions">
+                        <button
+                          type="button"
+                          className="calendar-event-action-edit"
+                          onClick={() => startEditing(event)}
+                          aria-label={Edit ${event.title}}
+                          title="Edit"
+                          style={{
+                            border: "1px solid #9ba99f",
+                            borderRadius: "6px",
+                            padding: "3px 8px",
+                            fontSize: "11px",
+                            cursor: "pointer",
+                            background: "#ffffff",
+                            color: "#34433e",
+                          }}
+                        >
+                          Edit
+                        </button>
+
+                        {event.isPublicHoliday && (
+                          <button
+                            type="button"
+                            className="calendar-event-action-reset"
+                            onClick={() => resetHoliday(event)}
+                            aria-label={Reset ${event.title}}
+                            title="Reset"
+                            style={{
+                              border: "1px solid #b9a58c",
+                              borderRadius: "6px",
+                              padding: "3px 8px",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                              background: "#ffffff",
+                              color: "#75634e",
+                            }}
+                          >
+                            Reset
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          className="calendar-event-action-delete"
+                          onClick={() => deleteEvent(event)}
+                          aria-label={Delete ${event.title}}
+                          title="Delete"
+                          style={{
+                            border: "1px solid #c99b91",
+                            borderRadius: "6px",
+                            padding: "3px 8px",
+                            fontSize: "11px",
+                            cursor: "pointer",
+                            background: "#ffffff",
+                            color: "#9b5145",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             );
           })}
         </div>
-
-        {view === "Month" && (
-          <section className="calendar-mobile-selected-day">
-            <div className="calendar-selected-day-heading">
-              <div>
-                <p>SELECTED DATE</p>
-                <h3>{formatFullDate(selectedDay)}</h3>
-              </div>
-              <span>{selectedDayEvents.length} events</span>
-            </div>
-
-            {selectedDayEvents.length > 0 ? (
-              <div className="calendar-selected-day-events">
-                {selectedDayEvents.map((event) => renderEventCard(event))}
-              </div>
-            ) : (
-              <div className="calendar-empty-day">
-                No events scheduled for this day.
-              </div>
-            )}
-          </section>
-        )}
       </section>
 
       <footer className="calendar-footer">
         NATYEX Calendar · Shared household calendar
       </footer>
-
-      <style jsx>{`
-        .calendar-page {
-          width: 100%;
-          min-width: 0;
-        }
-
-        .calendar-day {
-          min-width: 0;
-        }
-
-        .calendar-day-label {
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-        }
-
-        .calendar-day-weekday {
-          display: none;
-        }
-
-        .calendar-day.is-selected {
-          outline: 2px solid #8296ac;
-          outline-offset: -2px;
-          background: #f0f4f6;
-        }
-
-        .calendar-mobile-selected-day {
-          display: none;
-        }
-
-        .calendar-event-main {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          gap: 4px 8px;
-          min-width: 0;
-        }
-
-        .calendar-event-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          margin-top: 8px;
-        }
-
-        .calendar-event-actions button {
-          border-radius: 6px;
-          padding: 4px 9px;
-          font-size: 11px;
-          cursor: pointer;
-          background: #fff;
-        }
-
-        .calendar-event-action-edit {
-          border: 1px solid #9ba99f;
-          color: #34433e;
-        }
-
-        .calendar-event-action-reset {
-          border: 1px solid #b9a58c;
-          color: #75634e;
-        }
-
-        .calendar-event-action-delete {
-          border: 1px solid #c99b91;
-          color: #9b5145;
-        }
-
-        .calendar-selected-day-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 14px;
-        }
-
-        .calendar-selected-day-heading p {
-          margin: 0 0 5px;
-          color: #8296ac;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 1.2px;
-        }
-
-        .calendar-selected-day-heading h3 {
-          margin: 0;
-          color: #465c6d;
-          font-size: 17px;
-          font-weight: 650;
-        }
-
-        .calendar-selected-day-heading > span {
-          flex-shrink: 0;
-          padding: 5px 10px;
-          border-radius: 20px;
-          background: #e8eef2;
-          color: #617b8d;
-          font-size: 12px;
-        }
-
-        .calendar-selected-day-events {
-          display: grid;
-          gap: 10px;
-        }
-
-        .calendar-empty-day {
-          padding: 20px 14px;
-          border: 1px dashed #d5dfe4;
-          border-radius: 10px;
-          color: #87949c;
-          font-size: 13px;
-          text-align: center;
-        }
-
-        @media (max-width: 700px) {
-          .calendar-page {
-            padding-bottom: 20px;
-          }
-
-          .calendar-header {
-            align-items: flex-start;
-            gap: 12px;
-          }
-
-          .calendar-header h1 {
-            font-size: 27px;
-          }
-
-          .calendar-header .calendar-primary-button {
-            flex-shrink: 0;
-            white-space: nowrap;
-          }
-
-          .calendar-toolbar {
-            display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            gap: 12px;
-          }
-
-          .calendar-owner-filters {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 7px;
-            overflow-x: auto;
-            padding-bottom: 5px;
-            scrollbar-width: thin;
-          }
-
-          .calendar-owner-filters button {
-            flex-shrink: 0;
-          }
-
-          .calendar-toolbar-right {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: 8px;
-            width: 100%;
-          }
-
-          .calendar-toolbar-right .calendar-select {
-            width: 100%;
-            min-width: 0;
-          }
-
-          .calendar-view-switch {
-            display: flex;
-            flex-shrink: 0;
-          }
-
-          .calendar-board {
-            padding: 12px !important;
-            overflow: hidden;
-          }
-
-          .calendar-board-header {
-            gap: 10px;
-          }
-
-          .calendar-board-header h2 {
-            font-size: 18px;
-          }
-
-          .calendar-navigation {
-            display: flex;
-            gap: 5px;
-          }
-
-          .calendar-navigation button {
-            min-width: 32px;
-            padding: 6px 9px;
-          }
-
-          .calendar-weekdays {
-            display: grid;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
-            gap: 3px;
-            margin-bottom: 5px;
-          }
-
-          .calendar-weekdays > div {
-            min-width: 0;
-            text-align: center;
-            font-size: 10px;
-          }
-
-          /* Month view: compact calendar grid + full event list below */
-          .calendar-grid-month {
-            display: grid !important;
-            grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
-            gap: 3px !important;
-          }
-
-          .calendar-grid-month .calendar-day {
-            min-width: 0;
-            min-height: 58px;
-            padding: 5px 2px !important;
-            border-radius: 7px;
-            cursor: pointer;
-          }
-
-          .calendar-grid-month .calendar-day-heading {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 3px;
-          }
-
-          .calendar-grid-month .calendar-day-label {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-          }
-
-          .calendar-grid-month .calendar-day-number {
-            font-size: 12px;
-          }
-
-          .calendar-grid-month .calendar-event-count {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            min-width: 15px;
-            height: 15px;
-            padding: 0 3px;
-            border-radius: 10px;
-            font-size: 9px;
-          }
-
-          .calendar-grid-month .calendar-day-events {
-            display: none !important;
-          }
-
-          .calendar-grid-month .calendar-day.outside-month {
-            opacity: 0.38;
-          }
-
-          .calendar-mobile-selected-day {
-            display: block;
-            margin-top: 18px;
-            padding-top: 16px;
-            border-top: 1px solid #e3e8e8;
-          }
-
-          /* Week view: one complete row per day */
-          .calendar-grid-week {
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 9px !important;
-          }
-
-          .calendar-grid-week .calendar-day {
-            display: grid;
-            grid-template-columns: 82px minmax(0, 1fr);
-            align-items: start;
-            gap: 10px;
-            width: 100%;
-            min-height: 70px;
-            padding: 12px 10px !important;
-            border-radius: 10px;
-          }
-
-          .calendar-grid-week .calendar-day-heading {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 5px;
-          }
-
-          .calendar-grid-week .calendar-day-label {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 3px;
-          }
-
-          .calendar-grid-week .calendar-day-weekday {
-            display: block;
-            color: #8296ac;
-            font-size: 11px;
-            font-weight: 700;
-          }
-
-          .calendar-grid-week .calendar-day-number {
-            font-size: 19px;
-            font-weight: 700;
-          }
-
-          .calendar-grid-week .calendar-day-events {
-            display: grid;
-            gap: 7px;
-            min-width: 0;
-          }
-
-          .calendar-grid-week .calendar-event {
-            margin: 0;
-          }
-
-          .calendar-grid-week .calendar-empty-day {
-            padding: 8px 0;
-            border: 0;
-            text-align: left;
-            font-size: 12px;
-          }
-
-          /* Day view: full readable agenda */
-          .calendar-grid-day {
-            display: flex !important;
-            flex-direction: column !important;
-          }
-
-          .calendar-grid-day .calendar-day {
-            width: 100%;
-            padding: 0 !important;
-            border: 0;
-            background: transparent;
-          }
-
-          .calendar-grid-day .calendar-day-heading {
-            display: none;
-          }
-
-          .calendar-grid-day .calendar-day-events {
-            display: grid;
-            gap: 10px;
-            width: 100%;
-          }
-
-          .calendar-grid-day .calendar-event {
-            width: 100%;
-            padding: 13px !important;
-            border-left-width: 4px !important;
-            border-left-style: solid !important;
-            border-radius: 10px;
-          }
-
-          .calendar-event-title {
-            overflow-wrap: anywhere;
-            white-space: normal;
-            font-size: 14px;
-            font-weight: 650;
-          }
-
-          .calendar-event-time {
-            font-size: 12px;
-            font-weight: 700;
-          }
-
-          .calendar-event-owner {
-            font-size: 11px;
-          }
-
-          .calendar-event-description {
-            display: block;
-            margin-top: 7px;
-            overflow-wrap: anywhere;
-            white-space: normal;
-            font-size: 12px;
-            line-height: 1.5;
-          }
-
-          .calendar-event-actions button {
-            min-height: 30px;
-            padding: 5px 10px;
-          }
-
-          .calendar-form-grid {
-            grid-template-columns: minmax(0, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 380px) {
-          .calendar-grid-week .calendar-day {
-            grid-template-columns: 68px minmax(0, 1fr);
-            gap: 7px;
-            padding: 10px 8px !important;
-          }
-
-          .calendar-toolbar-right {
-            grid-template-columns: minmax(0, 1fr);
-          }
-
-          .calendar-view-switch {
-            width: 100%;
-          }
-
-          .calendar-view-switch button {
-            flex: 1;
-          }
-        }
-      `}</style>
     </main>
   );
 }
