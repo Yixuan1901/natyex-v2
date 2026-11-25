@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -44,6 +43,12 @@ type Milestone = {
 
 const owners = ["NATYEX", "Yi Xuan", "Fer"];
 
+const ownerColors: Record<string, { background: string; color: string }> = {
+  NATYEX: { background: "#edf0e5", color: "#68764f" },
+  "Yi Xuan": { background: "#e8eef2", color: "#617b8d" },
+  Fer: { background: "#f5eae3", color: "#a87555" },
+};
+
 const goalStatuses: { value: GoalStatus; label: string }[] = [
   { value: "not_started", label: "Not Started" },
   { value: "in_progress", label: "In Progress" },
@@ -62,10 +67,10 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
   padding: "11px 13px",
-  border: "1px solid #e2ded5",
+  border: "1px solid #e2e6df",
   borderRadius: 10,
   background: "#fff",
-  color: "#51483f",
+  color: "#45534b",
   fontFamily: "inherit",
   fontSize: 14,
 };
@@ -74,7 +79,7 @@ const primaryButton: React.CSSProperties = {
   border: "none",
   borderRadius: 10,
   padding: "10px 16px",
-  background: "#a58b61",
+  background: "#7c8b65",
   color: "#fff",
   fontFamily: "inherit",
   fontWeight: 600,
@@ -82,11 +87,11 @@ const primaryButton: React.CSSProperties = {
 };
 
 const secondaryButton: React.CSSProperties = {
-  border: "1px solid #e2ded5",
+  border: "1px solid #e2e6df",
   borderRadius: 10,
   padding: "8px 12px",
   background: "#fff",
-  color: "#51483f",
+  color: "#526157",
   fontFamily: "inherit",
   fontWeight: 600,
   cursor: "pointer",
@@ -95,14 +100,14 @@ const secondaryButton: React.CSSProperties = {
 const labelStyle: React.CSSProperties = {
   display: "block",
   marginBottom: 7,
-  color: "#51483f",
+  color: "#526157",
   fontSize: 13,
   fontWeight: 600,
 };
 
 const cardStyle: React.CSSProperties = {
   background: "#fff",
-  border: "1px solid #e9e3d9",
+  border: "1px solid #e5e8df",
   borderRadius: 15,
   padding: 16,
   marginBottom: 14,
@@ -112,7 +117,7 @@ const modalOverlayStyle: React.CSSProperties = {
   position: "fixed",
   inset: 0,
   zIndex: 1000,
-  background: "rgba(45, 40, 33, 0.48)",
+  background: "rgba(45, 53, 46, 0.48)",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -128,6 +133,21 @@ const modalStyle: React.CSSProperties = {
   borderRadius: 18,
   padding: 24,
   boxShadow: "0 20px 60px rgba(0,0,0,0.2)",
+};
+
+const dashboardButtonStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "9px 15px",
+  borderRadius: 10,
+  border: "1px solid #dfe5d8",
+  background: "#edf0e7",
+  color: "#657451",
+  fontSize: 13,
+  fontWeight: 600,
+  textDecoration: "none",
+  transition: "all 0.2s ease",
 };
 
 function formatDate(value: string | null) {
@@ -157,7 +177,7 @@ function statusColor(status: string) {
     case "completed":
       return { background: "#e5eee2", color: "#527052" };
     case "in_progress":
-      return { background: "#e9edf2", color: "#62758b" };
+      return { background: "#e8eef2", color: "#617b8d" };
     case "on_hold":
       return { background: "#f5eee0", color: "#94774c" };
     case "cancelled":
@@ -165,6 +185,10 @@ function statusColor(status: string) {
     default:
       return { background: "#f1eee8", color: "#82776c" };
   }
+}
+
+function ownerColor(owner: string | null) {
+  return ownerColors[owner || "NATYEX"] || ownerColors.NATYEX;
 }
 
 export default function GoalsPage() {
@@ -611,6 +635,7 @@ export default function GoalsPage() {
     ).length;
 
     const colors = statusColor(goal.status);
+    const ownerStyle = ownerColor(goal.belongs_to);
 
     return (
       <div key={goal.id} style={cardStyle}>
@@ -636,8 +661,8 @@ export default function GoalsPage() {
                 style={{
                   padding: "4px 9px",
                   borderRadius: 20,
-                  background: "#f3eee3",
-                  color: "#947b55",
+                  background: ownerStyle.background,
+                  color: ownerStyle.color,
                   fontSize: 11,
                   fontWeight: 600,
                 }}
@@ -661,7 +686,7 @@ export default function GoalsPage() {
 
             <h3
               style={{
-                color: "#51483f",
+                color: "#45534b",
                 fontSize: 17,
                 margin: "0 0 6px",
                 overflowWrap: "anywhere",
@@ -670,7 +695,7 @@ export default function GoalsPage() {
               {goal.title}
             </h3>
 
-            <p style={{ color: "#a58b61", fontSize: 12, margin: 0 }}>
+            <p style={{ color: "#7c8b65", fontSize: 12, margin: 0 }}>
               {goal.goal_year || "No year"} · {formatDate(goal.target_date)}
             </p>
           </div>
@@ -703,7 +728,7 @@ export default function GoalsPage() {
         {goal.description && (
           <p
             style={{
-              color: "#82776c",
+              color: "#78847e",
               fontSize: 13,
               lineHeight: 1.6,
               margin: "12px 0",
@@ -720,7 +745,7 @@ export default function GoalsPage() {
               display: "flex",
               justifyContent: "space-between",
               marginBottom: 7,
-              color: "#82776c",
+              color: "#78847e",
               fontSize: 12,
             }}
           >
@@ -753,7 +778,7 @@ export default function GoalsPage() {
         {goal.progress_remark && (
           <p
             style={{
-              color: "#82776c",
+              color: "#78847e",
               fontSize: 12,
               margin: "10px 0 0",
               whiteSpace: "pre-wrap",
@@ -772,10 +797,10 @@ export default function GoalsPage() {
             flexWrap: "wrap",
             marginTop: 16,
             paddingTop: 12,
-            borderTop: "1px solid #eee9e1",
+            borderTop: "1px solid #e9ece5",
           }}
         >
-          <span style={{ color: "#82776c", fontSize: 12 }}>
+          <span style={{ color: "#78847e", fontSize: 12 }}>
             {completed}/{goalMilestones.length} milestones completed
           </span>
 
@@ -804,8 +829,13 @@ export default function GoalsPage() {
     <main className="settings-page">
       <a
         href="/"
-        className="back-link"
-        style={{ marginBottom: 16, display: "inline-block" }}
+        style={{ ...dashboardButtonStyle, marginBottom: 16 }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = "#e2e9d9";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = "#edf0e7";
+        }}
       >
         ← Dashboard
       </a>
@@ -853,14 +883,14 @@ export default function GoalsPage() {
             }}
           >
             {[
-              { label: "TOTAL GOALS", value: goals.length, color: "#a58b61" },
+              { label: "TOTAL GOALS", value: goals.length, color: "#7c8b65" },
               { label: "IN PROGRESS", value: inProgressGoals, color: "#71869c" },
               { label: "COMPLETED", value: completedGoals, color: "#71866c" },
             ].map((item) => (
               <div
                 key={item.label}
                 style={{
-                  background: "#f3eee3",
+                  background: "#edf0e7",
                   padding: 12,
                   borderRadius: 12,
                   minWidth: 0,
@@ -898,9 +928,9 @@ export default function GoalsPage() {
               onClick={() => setActiveTab("goals")}
               style={{
                 ...primaryButton,
-                background: activeTab === "goals" ? "#a58b61" : "#fff",
-                color: activeTab === "goals" ? "#fff" : "#51483f",
-                border: "1px solid #e2ded5",
+                background: activeTab === "goals" ? "#7c8b65" : "#fff",
+                color: activeTab === "goals" ? "#fff" : "#526157",
+                border: "1px solid #e2e6df",
               }}
             >
               My Goals
@@ -911,9 +941,9 @@ export default function GoalsPage() {
               onClick={() => setActiveTab("milestones")}
               style={{
                 ...primaryButton,
-                background: activeTab === "milestones" ? "#a58b61" : "#fff",
-                color: activeTab === "milestones" ? "#fff" : "#51483f",
-                border: "1px solid #e2ded5",
+                background: activeTab === "milestones" ? "#7c8b65" : "#fff",
+                color: activeTab === "milestones" ? "#fff" : "#526157",
+                border: "1px solid #e2e6df",
               }}
             >
               Milestones
@@ -933,7 +963,7 @@ export default function GoalsPage() {
               >
                 <div>
                   <h2 style={{ margin: 0 }}>My Goals</h2>
-                  <p style={{ color: "#82776c", fontSize: 13 }}>
+                  <p style={{ color: "#78847e", fontSize: 13 }}>
                     Create, organise and track your goals.
                   </p>
                 </div>
@@ -993,8 +1023,8 @@ export default function GoalsPage() {
                   style={{
                     padding: "30px 15px",
                     textAlign: "center",
-                    color: "#82776c",
-                    background: "#faf8f4",
+                    color: "#78847e",
+                    background: "#f7f8f4",
                     borderRadius: 12,
                   }}
                 >
@@ -1020,7 +1050,7 @@ export default function GoalsPage() {
           {activeTab === "milestones" && (
             <section className="settings-card">
               <h2>Milestones</h2>
-              <p style={{ color: "#82776c", fontSize: 13 }}>
+              <p style={{ color: "#78847e", fontSize: 13 }}>
                 Track your progress and achievements.
               </p>
 
@@ -1036,13 +1066,13 @@ export default function GoalsPage() {
                   style={{
                     flex: 1,
                     minWidth: 110,
-                    background: "#f3eee3",
+                    background: "#edf0e7",
                     borderRadius: 12,
                     padding: 13,
                   }}
                 >
                   <p className="eyebrow">TOTAL MILESTONES</p>
-                  <h2 style={{ color: "#a58b61", margin: "5px 0" }}>
+                  <h2 style={{ color: "#7c8b65", margin: "5px 0" }}>
                     {milestones.length}
                   </h2>
                 </div>
@@ -1087,15 +1117,15 @@ export default function GoalsPage() {
                   style={{
                     marginTop: 16,
                     padding: 14,
-                    background: "#f3eee3",
+                    background: "#edf0e7",
                     borderRadius: 12,
                   }}
                 >
                   <p className="eyebrow">SELECTED GOAL</p>
-                  <h3 style={{ color: "#51483f", margin: "5px 0" }}>
+                  <h3 style={{ color: "#45534b", margin: "5px 0" }}>
                     {selectedGoal.title}
                   </h3>
-                  <p style={{ color: "#82776c", fontSize: 12, margin: 0 }}>
+                  <p style={{ color: "#78847e", fontSize: 12, margin: 0 }}>
                     {selectedGoal.progress_percent || 0}% progress ·{" "}
                     {selectedGoal.belongs_to}
                   </p>
@@ -1113,7 +1143,7 @@ export default function GoalsPage() {
                     marginTop: 20,
                   }}
                 >
-                  <h3 style={{ margin: 0, color: "#51483f" }}>
+                  <h3 style={{ margin: 0, color: "#45534b" }}>
                     Goal Milestones
                   </h3>
 
@@ -1128,11 +1158,11 @@ export default function GoalsPage() {
               )}
 
               {!selectedGoalId ? (
-                <p style={{ color: "#82776c", marginTop: 22 }}>
+                <p style={{ color: "#78847e", marginTop: 22 }}>
                   Select a goal to view and manage its milestones.
                 </p>
               ) : selectedMilestones.length === 0 ? (
-                <p style={{ color: "#82776c", marginTop: 22 }}>
+                <p style={{ color: "#78847e", marginTop: 22 }}>
                   No milestones yet. Add the first milestone for this goal.
                 </p>
               ) : (
@@ -1147,7 +1177,7 @@ export default function GoalsPage() {
                           display: "flex",
                           gap: 12,
                           padding: "15px 0",
-                          borderBottom: "1px solid #eee9e1",
+                          borderBottom: "1px solid #e9ece5",
                         }}
                       >
                         <div
@@ -1159,11 +1189,11 @@ export default function GoalsPage() {
                             background:
                               item.status === "completed"
                                 ? "#e5eee2"
-                                : "#f3eee3",
+                                : "#edf0e7",
                             color:
                               item.status === "completed"
                                 ? "#527052"
-                                : "#a58b61",
+                                : "#7c8b65",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -1185,7 +1215,7 @@ export default function GoalsPage() {
                           >
                             <strong
                               style={{
-                                color: "#51483f",
+                                color: "#45534b",
                                 overflowWrap: "anywhere",
                               }}
                             >
@@ -1209,7 +1239,7 @@ export default function GoalsPage() {
                           {item.description && (
                             <p
                               style={{
-                                color: "#82776c",
+                                color: "#78847e",
                                 fontSize: 12,
                                 margin: "6px 0",
                                 whiteSpace: "pre-wrap",
@@ -1221,7 +1251,7 @@ export default function GoalsPage() {
 
                           <p
                             style={{
-                              color: "#a58b61",
+                              color: "#7c8b65",
                               fontSize: 11,
                               margin: "6px 0 10px",
                             }}
@@ -1301,7 +1331,7 @@ export default function GoalsPage() {
         </>
       )}
 
-      {/* Goal Popup */}
+      {/* Goal Modal */}
       {goalFormOpen && (
         <div
           style={modalOverlayStyle}
@@ -1323,14 +1353,14 @@ export default function GoalsPage() {
                 gap: 12,
                 marginBottom: 20,
                 paddingBottom: 14,
-                borderBottom: "1px solid #eee9e1",
+                borderBottom: "1px solid #e9ece5",
               }}
             >
               <div>
                 <p className="eyebrow">PERSONAL DEVELOPMENT</p>
                 <h2
                   id="goal-modal-title"
-                  style={{ color: "#51483f", margin: "5px 0 0" }}
+                  style={{ color: "#45534b", margin: "5px 0 0" }}
                 >
                   {editingGoal ? "Edit Goal" : "Add New Goal"}
                 </h2>
@@ -1473,7 +1503,7 @@ export default function GoalsPage() {
                   gap: 8,
                   flexWrap: "wrap",
                   paddingTop: 8,
-                  borderTop: "1px solid #eee9e1",
+                  borderTop: "1px solid #e9ece5",
                 }}
               >
                 <button
@@ -1498,7 +1528,7 @@ export default function GoalsPage() {
         </div>
       )}
 
-      {/* Milestone Popup */}
+      {/* Milestone Modal */}
       {milestoneFormOpen && (
         <div
           style={modalOverlayStyle}
@@ -1522,14 +1552,14 @@ export default function GoalsPage() {
                 gap: 12,
                 marginBottom: 20,
                 paddingBottom: 14,
-                borderBottom: "1px solid #eee9e1",
+                borderBottom: "1px solid #e9ece5",
               }}
             >
               <div>
                 <p className="eyebrow">GOAL MILESTONES</p>
                 <h2
                   id="milestone-modal-title"
-                  style={{ color: "#51483f", margin: "5px 0 0" }}
+                  style={{ color: "#45534b", margin: "5px 0 0" }}
                 >
                   {editingMilestone ? "Edit Milestone" : "Add New Milestone"}
                 </h2>
@@ -1571,8 +1601,8 @@ export default function GoalsPage() {
                   style={{
                     padding: "11px 13px",
                     borderRadius: 10,
-                    background: "#f3eee3",
-                    color: "#74664f",
+                    background: "#edf0e7",
+                    color: "#657451",
                     fontSize: 13,
                   }}
                 >
@@ -1637,7 +1667,7 @@ export default function GoalsPage() {
                   gap: 8,
                   flexWrap: "wrap",
                   paddingTop: 8,
-                  borderTop: "1px solid #eee9e1",
+                  borderTop: "1px solid #e9ece5",
                 }}
               >
                 <button
@@ -1677,12 +1707,12 @@ export default function GoalsPage() {
           height: 48,
           borderRadius: "50%",
           border: "none",
-          background: "#a58b61",
+          background: "#7c8b65",
           color: "#fff",
           fontSize: 24,
           fontWeight: 600,
           cursor: "pointer",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
         }}
       >
         ↑
