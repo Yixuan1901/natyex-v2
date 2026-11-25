@@ -999,13 +999,22 @@ export default function CalendarPage() {
   }
 
   function eventsForDay(day: Date) {
-    const key = dateKey(day);
+  const key = dateKey(day);
 
-    return filteredEvents.filter((event) => {
+  return filteredEvents
+    .filter((event) => {
       const lastDate = event.endDate || event.date;
       return event.date <= key && lastDate >= key;
+    })
+    .sort((a, b) => {
+      // All-day events first, followed by events with start times
+      if (!a.time && b.time) return -1;
+      if (a.time && !b.time) return 1;
+
+      // Sort by scheduled start time, not event creation time
+      return a.time.localeCompare(b.time);
     });
-  }
+}
 
   return (
     <main className="calendar-page">
