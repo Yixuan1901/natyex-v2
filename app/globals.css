@@ -829,3 +829,27 @@ footer {
     min-height: 180px;
   }
 }
+
+/* Shared Back to Dashboard Button */
+.module-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: #e8eee9;
+  color: #526d61;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.module-back-button:hover {
+  background: #dce7df;
+  color: #40594d;
+}
