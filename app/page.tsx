@@ -1,17 +1,9 @@
-
 import { redirect } from "next/navigation";
 import { createClient } from "../lib/supabase/server";
 import { signOut } from "./actions";
 import DashboardCreateMenu from "./dashboard-create-menu";
 
 const modules = [
-  {
-    name: "Dashboard",
-    description: "Your personal overview and daily hub",
-    icon: "🏡",
-    href: "/",
-    theme: "dashboard",
-  },
   {
     name: "Finance",
     description: "Shared finances and financial records",
