@@ -1,7 +1,11 @@
+
 export default function FinancePage() {
   return (
     <main className="settings-page">
-      <a className="back-link" href="/">← Back to Home</a>
+      <a href="/" className="module-back-button">
+        ← Back to Dashboard
+      </a>
+
       <p className="eyebrow">FINANCIAL MANAGEMENT</p>
       <h1>Finance</h1>
       <p className="settings-intro">
