@@ -192,18 +192,26 @@ const styles: Record<string, CSSProperties> = {
     color: "#526d61",
     margin: "12px 0 5px",
   },
-  quickActions: { display: "flex", flexWrap: "wrap", gap: 10 },
+  quickActions: {
+    display: "flex",
+    flexWrap: "nowrap",
+    gap: 10,
+  },
   actionButton: {
+    flex: 1,
+    minWidth: 0,
     border: "none",
     padding: "11px 17px",
     borderRadius: 10,
-    background: "#718b83",
     color: "#fff",
     fontSize: 12,
     fontWeight: 600,
     cursor: "pointer",
+    whiteSpace: "nowrap",
   },
-  secondaryAction: { background: "#e8eee9", color: "#526d61" },
+  incomeAction: { background: "#718b83" },
+  expenseAction: { background: "#b98273" },
+  transferAction: { background: "#b69a62" },
   moduleGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
@@ -490,7 +498,7 @@ export default function FinancePage() {
     const selectedItems = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id));
 
     const invalidItem = selectedItems.find((item) => {
-      const paymentDate = fixedPaymentDates[item.id] || today();
+      const paymentDate = fixedPaymentDates[item.id] || `${filterMonth}-01`;
       return (
         !item.amount ||
         !Number.isFinite(Number(item.amount)) ||
@@ -516,7 +524,7 @@ export default function FinancePage() {
       .filter((item) => !alreadyAdded.has(item.id))
       .map((item, index): Transaction => ({
         id: Date.now() + index,
-        date: fixedPaymentDates[item.id] || today(),
+        date: fixedPaymentDates[item.id] || `${filterMonth}-01`,
         type: "Expense",
         amount: Number(item.amount),
         category: item.name,
@@ -609,9 +617,27 @@ export default function FinancePage() {
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>Quick Actions</h2>
         <div style={styles.quickActions}>
-          <button style={styles.actionButton} onClick={() => startQuickAction("Income")}>+ Add Income</button>
-          <button style={styles.actionButton} onClick={() => startQuickAction("Expense")}>+ Add Expense</button>
-          <button style={{ ...styles.actionButton, ...styles.secondaryAction }} onClick={() => startQuickAction("Transfer")}>↔ Transfer</button>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.incomeAction }}
+            onClick={() => startQuickAction("Income")}
+          >
+            + Add Income
+          </button>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.expenseAction }}
+            onClick={() => startQuickAction("Expense")}
+          >
+            + Add Expense
+          </button>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.transferAction }}
+            onClick={() => startQuickAction("Transfer")}
+          >
+            ↔ Transfer
+          </button>
         </div>
       </section>
 
@@ -735,121 +761,8 @@ export default function FinancePage() {
           </form>
         </div>
 
+        {/* Transaction History — moved above Monthly Fixed Expenses */}
         <div style={{ ...styles.panel, marginBottom: 16 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-            <div>
-              <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3>
-              <p style={{ ...styles.muted, margin: 0 }}>
-                Tick each item and enter its own payment date and amount.
-              </p>
-            </div>
-            <label style={styles.field}>
-              <span style={styles.fieldLabel}>Month</span>
-              <input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} />
-            </label>
-          </div>
-
-          <div style={{ marginTop: 14, overflowX: "auto" }}>
-            <div style={{ minWidth: 690 }}>
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
-                gap: 8,
-                padding: "8px 6px",
-                borderBottom: "1px solid #e9ede7",
-              }}>
-                <span style={styles.fieldLabel}>Fixed Expense</span>
-                <span style={styles.fieldLabel}>Payment Date</span>
-                <span style={styles.fieldLabel}>Amount (RM)</span>
-                <span style={styles.fieldLabel}>Account</span>
-                <span style={styles.fieldLabel}>Status</span>
-              </div>
-
-              {fixedExpenses.map((item) => {
-                const alreadyAdded = alreadyAddedFixedIds.has(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
-                      gap: 8,
-                      alignItems: "center",
-                      padding: "6px",
-                      borderBottom: "1px solid #f0f2ee",
-                      background: selectedFixedIds.includes(item.id) ? "#f7f9f6" : "transparent",
-                    }}
-                  >
-                    <label style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedFixedIds.includes(item.id)}
-                        disabled={alreadyAdded}
-                        onChange={(e) => toggleFixedExpense(item.id, e.target.checked)}
-                      />
-                      <span style={{ fontSize: 11, color: "#526159" }}>{item.name}</span>
-                    </label>
-
-                    <input
-                      style={styles.compactInput}
-                      type="date"
-                      value={fixedPaymentDates[item.id] ?? `${filterMonth}-${String(new Date(`${filterMonth}-01T00:00:00`).getDate()).padStart(2, "0")}`}
-                      onChange={(e) => updateFixedPaymentDate(item.id, e.target.value)}
-                    />
-
-                    <input
-                      style={styles.compactInput}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={item.amount}
-                      onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)}
-                    />
-
-                    <select
-                      style={styles.compactInput}
-                      value={item.account}
-                      onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}
-                    >
-                      <option value="">Choose account</option>
-                      {accounts.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
-                    </select>
-
-                    <span style={{ fontSize: 10, color: alreadyAdded ? "#718b83" : "#a0aaa3" }}>
-                      {alreadyAdded ? "Added" : ""}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
-            <label style={{ ...styles.field, minWidth: 145 }}>
-              <span style={styles.fieldLabel}>Paid By</span>
-              <select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}>
-                <option>Yi Xuan</option>
-                <option>Fer</option>
-              </select>
-            </label>
-
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
-              <div>
-                <p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length} item(s)</p>
-                <strong style={{ color: "#526d61", fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong>
-              </div>
-              <button type="button" style={styles.submitButton} onClick={addSelectedFixedExpenses}>
-                Add Selected
-              </button>
-            </div>
-          </div>
-          <p style={{ ...styles.muted, marginTop: 10, marginBottom: 0 }}>
-            Each fixed expense is saved with its own payment date and amount. Added items cannot be added twice in the same month.
-          </p>
-        </div>
-
-        <div style={styles.panel}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
             <div>
               <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3>
@@ -930,6 +843,121 @@ export default function FinancePage() {
             </table>
           </div>
         </div>
+
+        {/* Monthly Fixed Expenses — moved below Transaction History */}
+        <div style={{ ...styles.panel, marginBottom: 16 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <div>
+              <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                Tick each item and enter its own payment date and amount.
+              </p>
+            </div>
+            <label style={styles.field}>
+              <span style={styles.fieldLabel}>Month</span>
+              <input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} />
+            </label>
+          </div>
+
+          <div style={{ marginTop: 14, overflowX: "auto" }}>
+            <div style={{ minWidth: 690 }}>
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
+                gap: 8,
+                padding: "8px 6px",
+                borderBottom: "1px solid #e9ede7",
+              }}>
+                <span style={styles.fieldLabel}>Fixed Expense</span>
+                <span style={styles.fieldLabel}>Payment Date</span>
+                <span style={styles.fieldLabel}>Amount (RM)</span>
+                <span style={styles.fieldLabel}>Account</span>
+                <span style={styles.fieldLabel}>Status</span>
+              </div>
+
+              {fixedExpenses.map((item) => {
+                const alreadyAdded = alreadyAddedFixedIds.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
+                      gap: 8,
+                      alignItems: "center",
+                      padding: "6px",
+                      borderBottom: "1px solid #f0f2ee",
+                      background: selectedFixedIds.includes(item.id) ? "#f7f9f6" : "transparent",
+                    }}
+                  >
+                    <label style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedFixedIds.includes(item.id)}
+                        disabled={alreadyAdded}
+                        onChange={(e) => toggleFixedExpense(item.id, e.target.checked)}
+                      />
+                      <span style={{ fontSize: 11, color: "#526159" }}>{item.name}</span>
+                    </label>
+
+                    <input
+                      style={styles.compactInput}
+                      type="date"
+                      value={fixedPaymentDates[item.id] ?? `${filterMonth}-01`}
+                      onChange={(e) => updateFixedPaymentDate(item.id, e.target.value)}
+                    />
+
+                    <input
+                      style={styles.compactInput}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={item.amount}
+                      onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)}
+                    />
+
+                    <select
+                      style={styles.compactInput}
+                      value={item.account}
+                      onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}
+                    >
+                      <option value="">Choose account</option>
+                      {accounts.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+                    </select>
+
+                    <span style={{ fontSize: 10, color: alreadyAdded ? "#718b83" : "#a0aaa3" }}>
+                      {alreadyAdded ? "Added" : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
+            <label style={{ ...styles.field, minWidth: 145 }}>
+              <span style={styles.fieldLabel}>Paid By</span>
+              <select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}>
+                <option>Yi Xuan</option>
+                <option>Fer</option>
+              </select>
+            </label>
+
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
+              <div>
+                <p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length} item(s)</p>
+                <strong style={{ color: "#526d61", fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong>
+              </div>
+              <button type="button" style={styles.submitButton} onClick={addSelectedFixedExpenses}>
+                Add Selected
+              </button>
+            </div>
+          </div>
+          <p style={{ ...styles.muted, marginTop: 10, marginBottom: 0 }}>
+            Each fixed expense is saved with its own payment date and amount. Added items cannot be added twice in the same month.
+          </p>
+        </div>
       </section>
 
       <section style={styles.section}>
@@ -954,4 +982,3 @@ export default function FinancePage() {
     </main>
   );
 }
-
