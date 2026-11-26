@@ -1,22 +1,24 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-type FinanceView =
-  | "Overall"
-  | "Personal"
-  | "Husband"
-  | "Couple"
-  | "Household";
+type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
+type TransactionType = "Income" | "Expense" | "Transfer";
 
-const financeViews: FinanceView[] = [
-  "Overall",
-  "Personal",
-  "Husband",
-  "Couple",
-  "Household",
-];
+type Transaction = {
+  id: number;
+  date: string;
+  type: TransactionType;
+  amount: number;
+  category: string;
+  paidBy: string;
+  belongsTo: FinanceView;
+  account: string;
+  remark: string;
+};
+
+const financeViews: FinanceView[] = ["Yi Xuan", "Fer", "NATYEX"];
 
 const overviewItems = [
   { label: "Monthly Balance", value: "—", note: "Income − Expenses" },
@@ -33,61 +35,47 @@ const financeSections = [
     id: "transactions",
     number: "01",
     title: "Transactions",
-    description:
-      "Record and review income, expenses and transfers in one place.",
+    description: "Record and review income, expenses and transfers in one place.",
     details: ["Income", "Expenses", "Transfers", "Transaction History"],
   },
   {
     id: "budget-reports",
     number: "02",
     title: "Monthly Budget & Reports",
-    description:
-      "Review monthly budgets, spending and financial summaries.",
+    description: "Review monthly budgets, spending and financial summaries.",
     details: ["Monthly Budget", "Monthly Expenses", "Monthly Reports"],
   },
   {
     id: "accounts-savings",
     number: "03",
     title: "Accounts & Savings",
-    description:
-      "Keep track of bank accounts, e-wallets, cash and savings.",
-    details: [
-      "Bank Accounts",
-      "Cash & E-wallet",
-      "Savings",
-      "Savings Goals",
-      "Fixed Deposit",
-    ],
+    description: "Keep track of bank accounts, e-wallets, cash and savings.",
+    details: ["Bank Accounts", "Cash & E-wallet", "Savings", "Savings Goals", "Fixed Deposit"],
   },
   {
     id: "epf",
     number: "04",
     title: "EPF Savings",
-    description:
-      "Maintain separate EPF records for Fer and Yi Xuan.",
+    description: "Maintain separate EPF records for Fer and Yi Xuan.",
     details: ["Fer EPF", "Yi Xuan EPF", "EPF History"],
   },
   {
     id: "home-loan",
     number: "05",
     title: "Home Loan",
-    description:
-      "Track outstanding balance, repayments and loan projections.",
-    details: [
-      "Loan Balance",
-      "Repayment Records",
-      "Home Loan Simulator",
-    ],
+    description: "Track outstanding balance, repayments and loan projections.",
+    details: ["Loan Balance", "Repayment Records", "Home Loan Simulator"],
   },
   {
     id: "assets-liabilities",
     number: "06",
     title: "Assets & Liabilities",
-    description:
-      "View household and personal assets, liabilities and net worth.",
+    description: "View household and personal assets, liabilities and net worth.",
     details: ["Assets", "Liabilities", "Net Worth"],
   },
 ];
+
+const STORAGE_KEY = "natyex-finance-transactions";
 
 const styles: Record<string, React.CSSProperties> = {
   page: {
@@ -115,9 +103,7 @@ const styles: Record<string, React.CSSProperties> = {
     lineHeight: 1.7,
     margin: 0,
   },
-  section: {
-    marginTop: 30,
-  },
+  section: { marginTop: 30 },
   sectionHeading: {
     fontSize: 18,
     fontWeight: 600,
@@ -129,10 +115,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 16,
     padding: 20,
   },
-  muted: {
-    color: "#78847e",
-    fontSize: 12,
-  },
+  muted: { color: "#78847e", fontSize: 12 },
   viewButton: {
     border: "1px solid #e6e7df",
     borderRadius: 9,
@@ -160,23 +143,16 @@ const styles: Record<string, React.CSSProperties> = {
     padding: 18,
     minWidth: 0,
   },
-  metricLabel: {
-    color: "#78847e",
-    fontSize: 12,
-    fontWeight: 500,
-  },
+  metricLabel: { color: "#78847e", fontSize: 12, fontWeight: 500 },
   metricValue: {
     fontSize: 25,
     fontWeight: 700,
     color: "#526d61",
     margin: "12px 0 5px",
   },
-  quickActions: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  actionLink: {
+  quickActions: { display: "flex", flexWrap: "wrap", gap: 10 },
+  actionButton: {
+    border: "none",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -186,11 +162,9 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#ffffff",
     fontSize: 12,
     fontWeight: 600,
+    cursor: "pointer",
   },
-  secondaryAction: {
-    background: "#e8eee9",
-    color: "#526d61",
-  },
+  secondaryAction: { background: "#e8eee9", color: "#526d61" },
   moduleGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
@@ -209,23 +183,63 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     letterSpacing: 1,
   },
-  moduleTitle: {
-    fontSize: 17,
-    fontWeight: 600,
-    margin: "10px 0 7px",
-  },
-  detailList: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 7,
-    marginTop: 15,
-  },
+  moduleTitle: { fontSize: 17, fontWeight: 600, margin: "10px 0 7px" },
+  detailList: { display: "flex", flexWrap: "wrap", gap: 7, marginTop: 15 },
   detail: {
     background: "#f2f5f1",
     color: "#65786d",
     padding: "6px 9px",
     borderRadius: 7,
     fontSize: 10,
+  },
+  formGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+    gap: 14,
+  },
+  field: { display: "flex", flexDirection: "column", gap: 6 },
+  fieldLabel: { color: "#68776f", fontSize: 11, fontWeight: 600 },
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    border: "1px solid #e3e7e1",
+    borderRadius: 9,
+    padding: "10px 11px",
+    background: "#fff",
+    color: "#34433e",
+    fontSize: 12,
+    fontFamily: "inherit",
+  },
+  submitButton: {
+    border: "none",
+    borderRadius: 9,
+    padding: "11px 18px",
+    background: "#718b83",
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  tableWrap: { overflowX: "auto", width: "100%" },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+    minWidth: 760,
+    fontSize: 12,
+  },
+  th: {
+    textAlign: "left",
+    padding: "12px 10px",
+    color: "#78847e",
+    background: "#f7f8f5",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+  },
+  td: {
+    padding: "12px 10px",
+    borderTop: "1px solid #edf0eb",
+    color: "#526159",
+    whiteSpace: "nowrap",
   },
   footer: {
     textAlign: "center",
@@ -235,9 +249,105 @@ const styles: Record<string, React.CSSProperties> = {
   },
 };
 
+const today = () => new Date().toISOString().slice(0, 10);
+
 export default function FinancePage() {
-  const [activeView, setActiveView] =
-    useState<FinanceView>("Overall");
+  const [activeView, setActiveView] = useState<FinanceView>("NATYEX");
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [transactionType, setTransactionType] =
+    useState<TransactionType>("Expense");
+  const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
+
+  const [date, setDate] = useState(today());
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("");
+  const [paidBy, setPaidBy] = useState("Yi Xuan");
+  const [belongsTo, setBelongsTo] = useState<FinanceView>("NATYEX");
+  const [account, setAccount] = useState("");
+  const [remark, setRemark] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setTransactions(JSON.parse(saved));
+    } catch {
+      console.error("Unable to load saved finance transactions.");
+    }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+    } catch {
+      console.error("Unable to save finance transactions.");
+    }
+  }, [transactions, loaded]);
+
+  const visibleTransactions = useMemo(() => {
+    return transactions
+      .filter((item) => item.date.startsWith(filterMonth))
+      .filter((item) => activeView === "NATYEX" ? item.belongsTo === "NATYEX" : item.belongsTo === activeView)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  }, [transactions, filterMonth, activeView]);
+
+  const totals = useMemo(() => {
+    return visibleTransactions.reduce(
+      (result, item) => {
+        if (item.type === "Income") result.income += item.amount;
+        if (item.type === "Expense") result.expenses += item.amount;
+        return result;
+      },
+      { income: 0, expenses: 0 },
+    );
+  }, [visibleTransactions]);
+
+  function startQuickAction(type: TransactionType) {
+    setTransactionType(type);
+    document.getElementById("transaction-form")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
+  function addTransaction(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const numericAmount = Number(amount);
+    if (!date || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+
+    const newTransaction: Transaction = {
+      id: Date.now(),
+      date,
+      type: transactionType,
+      amount: numericAmount,
+      category: category.trim() || transactionType,
+      paidBy,
+      belongsTo,
+      account: account.trim(),
+      remark: remark.trim(),
+    };
+
+    setTransactions((current) => [newTransaction, ...current]);
+    setAmount("");
+    setCategory("");
+    setAccount("");
+    setRemark("");
+    setDate(today());
+  }
+
+  function deleteTransaction(id: number) {
+    if (!window.confirm("Delete this transaction?")) return;
+    setTransactions((current) => current.filter((item) => item.id !== id));
+  }
+
+  const money = (value: number) =>
+    value.toLocaleString("en-MY", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
 
   return (
     <main style={styles.page}>
@@ -249,21 +359,13 @@ export default function FinancePage() {
         <p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p>
         <h1 style={styles.title}>Finance</h1>
         <p style={styles.intro}>
-          A shared financial overview for you and your household.
+          Shared finances and financial records.
         </p>
       </header>
 
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>Financial View</h2>
-
-        <div
-          style={{
-            ...styles.panel,
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
+        <div style={{ ...styles.panel, display: "flex", flexWrap: "wrap", gap: 8 }}>
           {financeViews.map((view) => (
             <button
               key={view}
@@ -278,7 +380,6 @@ export default function FinancePage() {
             </button>
           ))}
         </div>
-
         <p style={{ ...styles.muted, marginTop: 10 }}>
           Current view: {activeView}
         </p>
@@ -286,11 +387,10 @@ export default function FinancePage() {
 
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>
-          {activeView === "Overall"
+          {activeView === "NATYEX"
             ? "Combined Financial Overview"
             : `${activeView} Financial Overview`}
         </h2>
-
         <div style={styles.metricGrid}>
           {overviewItems.map((item) => (
             <article key={item.label} style={styles.metricCard}>
@@ -304,61 +404,247 @@ export default function FinancePage() {
 
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>Quick Actions</h2>
-
         <div style={styles.quickActions}>
-          <a
-            href="#transactions"
-            style={styles.actionLink}
-          >
+          <button style={styles.actionButton} onClick={() => startQuickAction("Income")}>
             + Add Income
-          </a>
-
-          <a
-            href="#transactions"
-            style={styles.actionLink}
-          >
+          </button>
+          <button style={styles.actionButton} onClick={() => startQuickAction("Expense")}>
             + Add Expense
-          </a>
-
-          <a
-            href="#transactions"
-            style={{
-              ...styles.actionLink,
-              ...styles.secondaryAction,
-            }}
+          </button>
+          <button
+            style={{ ...styles.actionButton, ...styles.secondaryAction }}
+            onClick={() => startQuickAction("Transfer")}
           >
             ↔ Transfer
-          </a>
+          </button>
+        </div>
+      </section>
+
+      <section id="transactions" style={styles.section}>
+        <h2 style={styles.sectionHeading}>Transactions</h2>
+
+        <div style={{ ...styles.panel, marginBottom: 16 }}>
+          <h3 style={{ fontSize: 15, margin: "0 0 16px" }} id="transaction-form">
+            Add Transaction
+          </h3>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+            {(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setTransactionType(type)}
+                style={{
+                  ...styles.viewButton,
+                  ...(transactionType === type ? styles.activeView : {}),
+                }}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={addTransaction}>
+            <div style={styles.formGrid}>
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Date</span>
+                <input
+                  style={styles.input}
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                />
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Amount (RM)</span>
+                <input
+                  style={styles.input}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                />
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Category</span>
+                <input
+                  style={styles.input}
+                  type="text"
+                  placeholder="e.g. Salary, Groceries"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                />
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Paid By</span>
+                <select
+                  style={styles.input}
+                  value={paidBy}
+                  onChange={(e) => setPaidBy(e.target.value)}
+                >
+                  <option>Yi Xuan</option>
+                  <option>Fer</option>
+                </select>
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Belongs To</span>
+                <select
+                  style={styles.input}
+                  value={belongsTo}
+                  onChange={(e) => setBelongsTo(e.target.value as FinanceView)}
+                >
+                  <option value="NATYEX">NATYEX (Shared)</option>
+                  <option value="Yi Xuan">Yi Xuan</option>
+                  <option value="Fer">Fer</option>
+                </select>
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Account</span>
+                <input
+                  style={styles.input}
+                  type="text"
+                  placeholder="e.g. Maybank, Cash, TNG"
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                />
+              </label>
+
+              <label style={{ ...styles.field, gridColumn: "1 / -1" }}>
+                <span style={styles.fieldLabel}>Remark</span>
+                <input
+                  style={styles.input}
+                  type="text"
+                  placeholder="Optional notes"
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <button type="submit" style={styles.submitButton}>
+                Save Transaction
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div style={styles.panel}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                {activeView} · {visibleTransactions.length} records
+              </p>
+            </div>
+            <label style={{ ...styles.field, minWidth: 150 }}>
+              <span style={styles.fieldLabel}>Month</span>
+              <input
+                style={styles.input}
+                type="month"
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div style={styles.metricGrid}>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Income</div>
+              <div style={styles.metricValue}>RM {money(totals.income)}</div>
+            </div>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Expenses</div>
+              <div style={styles.metricValue}>RM {money(totals.expenses)}</div>
+            </div>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Balance</div>
+              <div style={styles.metricValue}>
+                RM {money(totals.income - totals.expenses)}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ ...styles.tableWrap, marginTop: 18 }}>
+            <table style={styles.table}>
+              <thead>
+                <tr>
+                  {["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account", "Remark", ""].map((heading) => (
+                    <th key={heading} style={styles.th}>{heading}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTransactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>
+                      No transactions recorded for this month.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleTransactions.map((item) => (
+                    <tr key={item.id}>
+                      <td style={styles.td}>{item.date}</td>
+                      <td style={styles.td}>{item.type}</td>
+                      <td style={styles.td}>{money(item.amount)}</td>
+                      <td style={styles.td}>{item.category}</td>
+                      <td style={styles.td}>{item.paidBy}</td>
+                      <td style={styles.td}>{item.belongsTo}</td>
+                      <td style={styles.td}>{item.account || "—"}</td>
+                      <td style={styles.td}>{item.remark || "—"}</td>
+                      <td style={styles.td}>
+                        <button
+                          type="button"
+                          onClick={() => deleteTransaction(item.id)}
+                          style={{
+                            border: "none",
+                            background: "transparent",
+                            color: "#a56c62",
+                            cursor: "pointer",
+                            fontSize: 11,
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>Financial Management</h2>
-
         <div style={styles.moduleGrid}>
           {financeSections.map((section) => (
-            <article
-              key={section.id}
-              id={section.id}
-              style={styles.moduleCard}
-            >
-              <span style={styles.moduleNumber}>
-                {section.number}
-              </span>
-
-              <h3 style={styles.moduleTitle}>
-                {section.title}
-              </h3>
-
-              <p style={styles.muted}>
-                {section.description}
-              </p>
-
+            <article key={section.id} id={section.id} style={styles.moduleCard}>
+              <span style={styles.moduleNumber}>{section.number}</span>
+              <h3 style={styles.moduleTitle}>{section.title}</h3>
+              <p style={styles.muted}>{section.description}</p>
               <div style={styles.detailList}>
                 {section.details.map((detail) => (
-                  <span key={detail} style={styles.detail}>
-                    {detail}
-                  </span>
+                  <span key={detail} style={styles.detail}>{detail}</span>
                 ))}
               </div>
             </article>
