@@ -28,9 +28,17 @@ type FixedExpense = {
   account: string;
 };
 
+type BudgetEntry = {
+  id: number;
+  month: string;
+  category: string;
+  amount: number;
+};
+
 const STORAGE = {
   transactions: "natyex-finance-transactions",
   fixedExpenses: "natyex-finance-fixed-expenses",
+  budgets: "natyex-finance-monthly-budgets",
 };
 
 const financeViews: FinanceView[] = ["Yi Xuan", "Fer", "NATYEX"];
@@ -283,7 +291,7 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
   },
   tableWrap: { overflowX: "auto", width: "100%" },
-  table: { width: "100%", borderCollapse: "collapse", minWidth: 820, fontSize: 12 },
+  table: { width: "100%", borderCollapse: "collapse", minWidth: 700, fontSize: 12 },
   th: {
     textAlign: "left",
     padding: "12px 10px",
@@ -329,6 +337,13 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 19,
     cursor: "pointer",
   },
+  progressTrack: {
+    height: 8,
+    borderRadius: 20,
+    background: "#edf0eb",
+    overflow: "hidden",
+    marginTop: 9,
+  },
   footer: { textAlign: "center", color: "#a0aaa3", fontSize: 11, marginTop: 38 },
 };
 
@@ -338,6 +353,7 @@ export default function FinancePage() {
   const [activeView, setActiveView] = useState<FinanceView>("NATYEX");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(defaultFixedExpenses);
+  const [budgets, setBudgets] = useState<BudgetEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -352,17 +368,21 @@ export default function FinancePage() {
   const [fromAccount, setFromAccount] = useState("");
   const [toAccount, setToAccount] = useState("");
   const [remark, setRemark] = useState("");
-
   const [editingTransactionId, setEditingTransactionId] = useState<number | null>(null);
 
   const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
   const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
   const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
 
+  const [budgetCategory, setBudgetCategory] = useState("");
+  const [budgetAmount, setBudgetAmount] = useState("");
+  const [editingBudgetId, setEditingBudgetId] = useState<number | null>(null);
+
   useEffect(() => {
     try {
       const savedTransactions = localStorage.getItem(STORAGE.transactions);
       const savedFixedExpenses = localStorage.getItem(STORAGE.fixedExpenses);
+      const savedBudgets = localStorage.getItem(STORAGE.budgets);
 
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
 
@@ -375,6 +395,8 @@ export default function FinancePage() {
           })),
         );
       }
+
+      if (savedBudgets) setBudgets(JSON.parse(savedBudgets));
     } catch {
       console.error("Unable to load Finance data.");
     }
@@ -386,14 +408,18 @@ export default function FinancePage() {
     try {
       localStorage.setItem(STORAGE.transactions, JSON.stringify(transactions));
       localStorage.setItem(STORAGE.fixedExpenses, JSON.stringify(fixedExpenses));
+      localStorage.setItem(STORAGE.budgets, JSON.stringify(budgets));
     } catch {
       console.error("Unable to save Finance data.");
     }
-  }, [transactions, fixedExpenses, loaded]);
+  }, [transactions, fixedExpenses, budgets, loaded]);
 
   useEffect(() => {
     setSelectedFixedIds([]);
     setFixedPaymentDates({});
+    setBudgetCategory("");
+    setBudgetAmount("");
+    setEditingBudgetId(null);
   }, [filterMonth]);
 
   const visibleTransactions = useMemo(() => {
@@ -415,6 +441,29 @@ export default function FinancePage() {
       ),
     [visibleTransactions],
   );
+
+  const monthlyBudgets = useMemo(
+    () => budgets.filter((item) => item.month === filterMonth),
+    [budgets, filterMonth],
+  );
+
+  const expenseBreakdown = useMemo(() => {
+    const result: Record<string, number> = {};
+    visibleTransactions
+      .filter((item) => item.type === "Expense")
+      .forEach((item) => {
+        const name = item.category || "Uncategorised";
+        result[name] = (result[name] || 0) + item.amount;
+      });
+
+    return Object.entries(result)
+      .map(([name, total]) => ({ name, total }))
+      .sort((a, b) => b.total - a.total);
+  }, [visibleTransactions]);
+
+  const totalBudget = monthlyBudgets.reduce((sum, item) => sum + item.amount, 0);
+  const budgetRemaining = totalBudget - totals.expenses;
+  const budgetUsage = totalBudget > 0 ? (totals.expenses / totalBudget) * 100 : 0;
 
   const money = (value: number) =>
     value.toLocaleString("en-MY", {
@@ -589,6 +638,64 @@ export default function FinancePage() {
     setIsFormOpen(true);
   }
 
+  function saveBudget(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const numericAmount = Number(budgetAmount);
+    if (!budgetCategory || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+
+    const duplicate = monthlyBudgets.find(
+      (item) => item.category === budgetCategory && item.id !== editingBudgetId,
+    );
+
+    if (duplicate) {
+      alert("A budget for this category already exists this month. Please edit the existing budget.");
+      return;
+    }
+
+    if (editingBudgetId !== null) {
+      setBudgets((current) =>
+        current.map((item) =>
+          item.id === editingBudgetId
+            ? { ...item, month: filterMonth, category: budgetCategory, amount: numericAmount }
+            : item,
+        ),
+      );
+    } else {
+      setBudgets((current) => [
+        ...current,
+        {
+          id: Date.now(),
+          month: filterMonth,
+          category: budgetCategory,
+          amount: numericAmount,
+        },
+      ]);
+    }
+
+    setBudgetCategory("");
+    setBudgetAmount("");
+    setEditingBudgetId(null);
+  }
+
+  function editBudget(item: BudgetEntry) {
+    setEditingBudgetId(item.id);
+    setBudgetCategory(item.category);
+    setBudgetAmount(String(item.amount));
+  }
+
+  function cancelBudgetEdit() {
+    setEditingBudgetId(null);
+    setBudgetCategory("");
+    setBudgetAmount("");
+  }
+
+  function deleteBudget(id: number) {
+    if (!window.confirm("Delete this monthly budget?")) return;
+    setBudgets((current) => current.filter((item) => item.id !== id));
+    if (editingBudgetId === id) cancelBudgetEdit();
+  }
+
   const alreadyAddedFixedIds = new Set(
     transactions
       .filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId)
@@ -681,7 +788,6 @@ export default function FinancePage() {
       <section id="transactions" style={styles.section}>
         <h2 style={styles.sectionHeading}>Transactions</h2>
 
-        {/* Transaction History */}
         <div style={{ ...styles.panel, marginBottom: 16 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
             <div>
@@ -710,7 +816,7 @@ export default function FinancePage() {
           </div>
 
           <div style={{ ...styles.tableWrap, marginTop: 18 }}>
-            <table style={styles.table}>
+            <table style={{ ...styles.table, minWidth: 820 }}>
               <thead>
                 <tr>
                   {["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => (
@@ -764,7 +870,6 @@ export default function FinancePage() {
           </div>
         </div>
 
-        {/* Monthly Fixed Expenses */}
         <div style={{ ...styles.panel, marginBottom: 16 }}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <div>
@@ -880,6 +985,293 @@ export default function FinancePage() {
         </div>
       </section>
 
+      {/* 02 — Monthly Budget & Reports */}
+      <section id="budget-reports" style={styles.section}>
+        <h2 style={styles.sectionHeading}>Monthly Budget & Reports</h2>
+
+        <div style={{ ...styles.panel, marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
+            <div>
+              <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Budget</h3>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                Set an optional spending budget for each category.
+              </p>
+            </div>
+            <label style={styles.field}>
+              <span style={styles.fieldLabel}>Budget Month</span>
+              <input
+                style={styles.input}
+                type="month"
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <form onSubmit={saveBudget}>
+            <div style={styles.formGrid}>
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Expense Category</span>
+                <select
+                  style={styles.input}
+                  value={budgetCategory}
+                  onChange={(e) => setBudgetCategory(e.target.value)}
+                  required
+                >
+                  <option value="">Choose category</option>
+                  {variableCategories
+                    .filter((item) =>
+                      !monthlyBudgets.some(
+                        (budget) => budget.category === item && budget.id !== editingBudgetId,
+                      ),
+                    )
+                    .map((item) => (
+                      <option key={item} value={item}>{item}</option>
+                    ))}
+                  {editingBudgetId !== null && budgetCategory && (
+                    <option value={budgetCategory}>{budgetCategory}</option>
+                  )}
+                </select>
+              </label>
+
+              <label style={styles.field}>
+                <span style={styles.fieldLabel}>Monthly Budget (RM)</span>
+                <input
+                  style={styles.input}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={budgetAmount}
+                  onChange={(e) => setBudgetAmount(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
+              <button type="submit" style={styles.submitButton}>
+                {editingBudgetId !== null ? "Save Budget Changes" : "Add Budget"}
+              </button>
+              {editingBudgetId !== null && (
+                <button type="button" style={styles.cancelButton} onClick={cancelBudgetEdit}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div style={{ marginTop: 22 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              <strong style={{ fontSize: 13 }}>Budget Overview</strong>
+              <span style={styles.muted}>{filterMonth}</span>
+            </div>
+
+            <div style={styles.metricGrid}>
+              <div style={styles.metricCard}>
+                <div style={styles.metricLabel}>Total Budget</div>
+                <div style={styles.metricValue}>RM {money(totalBudget)}</div>
+              </div>
+              <div style={styles.metricCard}>
+                <div style={styles.metricLabel}>Actual Expenses</div>
+                <div style={styles.metricValue}>RM {money(totals.expenses)}</div>
+              </div>
+              <div style={styles.metricCard}>
+                <div style={styles.metricLabel}>Remaining Budget</div>
+                <div style={{
+                  ...styles.metricValue,
+                  color: budgetRemaining < 0 ? "#b98273" : "#526d61",
+                }}>
+                  RM {money(budgetRemaining)}
+                </div>
+              </div>
+            </div>
+
+            {totalBudget > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 11, color: "#78847e" }}>
+                  <span>Budget used</span>
+                  <strong style={{ color: budgetUsage > 100 ? "#b98273" : "#526d61" }}>
+                    {budgetUsage.toFixed(1)}%
+                  </strong>
+                </div>
+                <div style={styles.progressTrack}>
+                  <div style={{
+                    width: `${Math.min(budgetUsage, 100)}%`,
+                    height: "100%",
+                    borderRadius: 20,
+                    background: budgetUsage > 100 ? "#b98273" : "#718b83",
+                    transition: "width 0.2s ease",
+                  }} />
+                </div>
+                {budgetUsage > 100 && (
+                  <p style={{ color: "#b98273", fontSize: 11, marginTop: 7 }}>
+                    Your actual expenses have exceeded the total budget.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginTop: 22 }}>
+            <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Category Budgets</h4>
+            {monthlyBudgets.length === 0 ? (
+              <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>
+                No budgets set for this month. You can add a budget whenever you need one.
+              </p>
+            ) : (
+              <div style={styles.tableWrap}>
+                <table style={styles.table}>
+                  <thead>
+                    <tr>
+                      {["Category", "Budget (RM)", "Actual (RM)", "Remaining (RM)", "Actions"].map((heading) => (
+                        <th key={heading} style={styles.th}>{heading}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {monthlyBudgets.map((item) => {
+                      const actual = expenseBreakdown.find((expense) => expense.name === item.category)?.total || 0;
+                      const remaining = item.amount - actual;
+
+                      return (
+                        <tr key={item.id}>
+                          <td style={styles.td}>{item.category}</td>
+                          <td style={styles.td}>{money(item.amount)}</td>
+                          <td style={styles.td}>{money(actual)}</td>
+                          <td style={{ ...styles.td, color: remaining < 0 ? "#b98273" : "#526d61" }}>
+                            {money(remaining)}
+                          </td>
+                          <td style={styles.td}>
+                            <div style={{ display: "flex", gap: 10 }}>
+                              <button
+                                type="button"
+                                onClick={() => editBudget(item)}
+                                style={{ border: "none", background: "transparent", color: "#526d61", cursor: "pointer", fontSize: 11 }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteBudget(item.id)}
+                                style={{ border: "none", background: "transparent", color: "#a56c62", cursor: "pointer", fontSize: 11 }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Monthly Expenses */}
+        <div style={{ ...styles.panel, marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+            <div>
+              <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Expenses</h3>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                Actual expenses grouped by category for the selected month.
+              </p>
+            </div>
+            <span style={{ ...styles.muted, fontWeight: 600 }}>{filterMonth}</span>
+          </div>
+
+          {expenseBreakdown.length === 0 ? (
+            <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>
+              No expenses recorded for this month.
+            </p>
+          ) : (
+            <div style={styles.tableWrap}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Expense Category</th>
+                    <th style={styles.th}>Amount (RM)</th>
+                    <th style={styles.th}>Share of Expenses</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expenseBreakdown.map((item) => (
+                    <tr key={item.name}>
+                      <td style={styles.td}>{item.name}</td>
+                      <td style={styles.td}>{money(item.total)}</td>
+                      <td style={styles.td}>
+                        {totals.expenses > 0
+                          ? `${((item.total / totals.expenses) * 100).toFixed(1)}%`
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td>
+                    <td style={{ ...styles.td, fontWeight: 700 }}>RM {money(totals.expenses)}</td>
+                    <td style={{ ...styles.td, fontWeight: 700 }}>100%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Monthly Reports */}
+        <div style={styles.panel}>
+          <div style={{ marginBottom: 16 }}>
+            <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Reports</h3>
+            <p style={{ ...styles.muted, margin: 0 }}>
+              Monthly financial summary for {activeView}.
+            </p>
+          </div>
+
+          <div style={styles.metricGrid}>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Total Income</div>
+              <div style={styles.metricValue}>RM {money(totals.income)}</div>
+            </div>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Total Expenses</div>
+              <div style={styles.metricValue}>RM {money(totals.expenses)}</div>
+            </div>
+            <div style={styles.metricCard}>
+              <div style={styles.metricLabel}>Monthly Balance</div>
+              <div style={{
+                ...styles.metricValue,
+                color: totals.income - totals.expenses < 0 ? "#b98273" : "#526d61",
+              }}>
+                RM {money(totals.income - totals.expenses)}
+              </div>
+            </div>
+          </div>
+
+          <div style={{
+            marginTop: 18,
+            padding: 15,
+            borderRadius: 11,
+            background: "#f7f8f5",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <span style={styles.muted}>Transactions recorded</span>
+              <strong style={{ fontSize: 12, color: "#526d61" }}>{visibleTransactions.length}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
+              <span style={styles.muted}>Budget categories set</span>
+              <strong style={{ fontSize: 12, color: "#526d61" }}>{monthlyBudgets.length}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
+              <span style={styles.muted}>Budget status</span>
+              <strong style={{ fontSize: 12, color: totalBudget === 0 ? "#78847e" : budgetRemaining < 0 ? "#b98273" : "#526d61" }}>
+                {totalBudget === 0 ? "No budget set" : budgetRemaining < 0 ? "Over budget" : "Within budget"}
+              </strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section style={styles.section}>
         <h2 style={styles.sectionHeading}>Financial Management</h2>
         <div style={styles.moduleGrid}>
@@ -900,7 +1292,6 @@ export default function FinancePage() {
         NATYEX Finance · Shared Finances and Financial Records
       </footer>
 
-      {/* Add / Edit Transaction Modal */}
       {isFormOpen && (
         <div
           style={styles.modalOverlay}
