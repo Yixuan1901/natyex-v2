@@ -194,14 +194,13 @@ const styles: Record<string, CSSProperties> = {
   },
   quickActions: {
     display: "flex",
-    flexWrap: "nowrap",
-    gap: 10,
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: 9,
   },
   actionButton: {
-    flex: 1,
-    minWidth: 0,
     border: "none",
-    padding: "11px 17px",
+    padding: "11px 16px",
     borderRadius: 10,
     color: "#fff",
     fontSize: 12,
@@ -299,6 +298,37 @@ const styles: Record<string, CSSProperties> = {
     color: "#526159",
     whiteSpace: "nowrap",
   },
+  modalOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 1000,
+    background: "rgba(35, 47, 42, 0.48)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 18,
+    overflowY: "auto",
+  },
+  modal: {
+    width: "min(680px, 100%)",
+    maxHeight: "90vh",
+    overflowY: "auto",
+    background: "#fff",
+    border: "1px solid #e6e7df",
+    borderRadius: 18,
+    padding: 24,
+    boxShadow: "0 18px 60px rgba(35, 47, 42, 0.2)",
+  },
+  modalClose: {
+    border: "1px solid #e3e7e1",
+    background: "#fff",
+    color: "#68776f",
+    borderRadius: 8,
+    width: 34,
+    height: 34,
+    fontSize: 19,
+    cursor: "pointer",
+  },
   footer: { textAlign: "center", color: "#a0aaa3", fontSize: 11, marginTop: 38 },
 };
 
@@ -311,6 +341,7 @@ export default function FinancePage() {
   const [loaded, setLoaded] = useState(false);
 
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
@@ -421,6 +452,11 @@ export default function FinancePage() {
     setRemark("");
   }
 
+  function closeTransactionForm() {
+    setIsFormOpen(false);
+    resetTransactionForm();
+  }
+
   function addTransaction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -467,7 +503,7 @@ export default function FinancePage() {
       setTransactions((current) => [updatedTransaction, ...current]);
     }
 
-    resetTransactionForm();
+    closeTransactionForm();
   }
 
   function editTransaction(item: Transaction) {
@@ -482,11 +518,7 @@ export default function FinancePage() {
     setFromAccount(item.fromAccount || "");
     setToAccount(item.toAccount || "");
     setRemark(item.remark || "");
-
-    document.getElementById("transaction-form")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    setIsFormOpen(true);
   }
 
   function addSelectedFixedExpenses() {
@@ -548,16 +580,13 @@ export default function FinancePage() {
   function deleteTransaction(id: number) {
     if (!window.confirm("Delete this transaction?")) return;
     setTransactions((current) => current.filter((item) => item.id !== id));
-    if (editingTransactionId === id) resetTransactionForm();
+    if (editingTransactionId === id) closeTransactionForm();
   }
 
   function startQuickAction(type: TransactionType) {
     resetTransactionForm();
     setTransactionType(type);
-    document.getElementById("transaction-form")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    setIsFormOpen(true);
   }
 
   const alreadyAddedFixedIds = new Set(
@@ -576,10 +605,45 @@ export default function FinancePage() {
         ← Back to Dashboard
       </a>
 
-      <header>
-        <p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p>
-        <h1 style={styles.title}>Finance</h1>
-        <p style={styles.intro}>Shared finances and financial records.</p>
+      <header
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 20,
+          marginTop: 22,
+        }}
+      >
+        <div>
+          <p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p>
+          <h1 style={styles.title}>Finance</h1>
+          <p style={styles.intro}>Shared finances and financial records.</p>
+        </div>
+
+        <div style={styles.quickActions}>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.incomeAction }}
+            onClick={() => startQuickAction("Income")}
+          >
+            + Add Income
+          </button>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.expenseAction }}
+            onClick={() => startQuickAction("Expense")}
+          >
+            + Add Expense
+          </button>
+          <button
+            type="button"
+            style={{ ...styles.actionButton, ...styles.transferAction }}
+            onClick={() => startQuickAction("Transfer")}
+          >
+            ↔ Transfer
+          </button>
+        </div>
       </header>
 
       <section style={styles.section}>
@@ -614,154 +678,10 @@ export default function FinancePage() {
         </div>
       </section>
 
-      <section style={styles.section}>
-        <h2 style={styles.sectionHeading}>Quick Actions</h2>
-        <div style={styles.quickActions}>
-          <button
-            type="button"
-            style={{ ...styles.actionButton, ...styles.incomeAction }}
-            onClick={() => startQuickAction("Income")}
-          >
-            + Add Income
-          </button>
-          <button
-            type="button"
-            style={{ ...styles.actionButton, ...styles.expenseAction }}
-            onClick={() => startQuickAction("Expense")}
-          >
-            + Add Expense
-          </button>
-          <button
-            type="button"
-            style={{ ...styles.actionButton, ...styles.transferAction }}
-            onClick={() => startQuickAction("Transfer")}
-          >
-            ↔ Transfer
-          </button>
-        </div>
-      </section>
-
       <section id="transactions" style={styles.section}>
         <h2 style={styles.sectionHeading}>Transactions</h2>
 
-        <div style={{ ...styles.panel, marginBottom: 16 }}>
-          <h3 id="transaction-form" style={{ fontSize: 15, margin: "0 0 16px" }}>
-            {editingTransactionId !== null ? "Edit Transaction" : "Add Transaction"}
-          </h3>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
-            {(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setTransactionType(type)}
-                style={{ ...styles.viewButton, ...(transactionType === type ? styles.activeView : {}) }}
-              >
-                {type}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={addTransaction}>
-            <div style={styles.formGrid}>
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Date</span>
-                <input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-              </label>
-
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Amount (RM)</span>
-                <input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-              </label>
-
-              {transactionType === "Expense" && (
-                <label style={styles.field}>
-                  <span style={styles.fieldLabel}>Expense Category</span>
-                  <select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required>
-                    <option value="">Choose category</option>
-                    {variableCategories.map((item) => <option key={item} value={item}>{item}</option>)}
-                    {editingTransactionId !== null && category && !variableCategories.includes(category) && (
-                      <option value={category}>{category}</option>
-                    )}
-                  </select>
-                </label>
-              )}
-
-              {transactionType === "Income" && (
-                <label style={styles.field}>
-                  <span style={styles.fieldLabel}>Income Category</span>
-                  <input style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary" />
-                </label>
-              )}
-
-              {transactionType !== "Transfer" ? (
-                <label style={styles.field}>
-                  <span style={styles.fieldLabel}>Account</span>
-                  <select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required>
-                    <option value="">Choose account</option>
-                    {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
-                  </select>
-                </label>
-              ) : (
-                <>
-                  <label style={styles.field}>
-                    <span style={styles.fieldLabel}>From Account</span>
-                    <select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required>
-                      <option value="">Choose source account</option>
-                      {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                  <label style={styles.field}>
-                    <span style={styles.fieldLabel}>To Account</span>
-                    <select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required>
-                      <option value="">Choose destination account</option>
-                      {accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                </>
-              )}
-
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Paid By</span>
-                <select style={styles.input} value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
-                  <option>Yi Xuan</option>
-                  <option>Fer</option>
-                </select>
-              </label>
-
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Belongs To</span>
-                <select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}>
-                  <option value="NATYEX">NATYEX</option>
-                  <option value="Yi Xuan">Yi Xuan</option>
-                  <option value="Fer">Fer</option>
-                </select>
-              </label>
-
-              <label style={{ ...styles.field, gridColumn: "1 / -1" }}>
-                <span style={styles.fieldLabel}>Remark</span>
-                <input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" />
-              </label>
-            </div>
-
-            {transactionType === "Transfer" && fromAccount && toAccount && fromAccount === toAccount && (
-              <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>
-            )}
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18 }}>
-              <button type="submit" style={styles.submitButton}>
-                {editingTransactionId !== null ? "Save Changes" : "Save Transaction"}
-              </button>
-              {editingTransactionId !== null && (
-                <button type="button" style={styles.cancelButton} onClick={resetTransactionForm}>
-                  Cancel Edit
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-
-        {/* Transaction History — moved above Monthly Fixed Expenses */}
+        {/* Transaction History */}
         <div style={{ ...styles.panel, marginBottom: 16 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
             <div>
@@ -844,7 +764,7 @@ export default function FinancePage() {
           </div>
         </div>
 
-        {/* Monthly Fixed Expenses — moved below Transaction History */}
+        {/* Monthly Fixed Expenses */}
         <div style={{ ...styles.panel, marginBottom: 16 }}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <div>
@@ -979,6 +899,155 @@ export default function FinancePage() {
       <footer style={styles.footer}>
         NATYEX Finance · Shared Finances and Financial Records
       </footer>
+
+      {/* Add / Edit Transaction Modal */}
+      {isFormOpen && (
+        <div
+          style={styles.modalOverlay}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeTransactionForm();
+          }}
+        >
+          <div
+            style={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transaction-modal-title"
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
+              <div>
+                <h2 id="transaction-modal-title" style={{ fontSize: 19, margin: "0 0 5px", color: "#34433e" }}>
+                  {editingTransactionId !== null ? "Edit Transaction" : `Add ${transactionType}`}
+                </h2>
+                <p style={{ ...styles.muted, margin: 0 }}>Enter your transaction details below.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                style={styles.modalClose}
+                onClick={closeTransactionForm}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+              {(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => {
+                    setTransactionType(type);
+                    setCategory("");
+                    setAccount("");
+                    setFromAccount("");
+                    setToAccount("");
+                  }}
+                  style={{ ...styles.viewButton, ...(transactionType === type ? styles.activeView : {}) }}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={addTransaction}>
+              <div style={styles.formGrid}>
+                <label style={styles.field}>
+                  <span style={styles.fieldLabel}>Date</span>
+                  <input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+                </label>
+
+                <label style={styles.field}>
+                  <span style={styles.fieldLabel}>Amount (RM)</span>
+                  <input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+                </label>
+
+                {transactionType === "Expense" && (
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>Expense Category</span>
+                    <select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required>
+                      <option value="">Choose category</option>
+                      {variableCategories.map((item) => <option key={item} value={item}>{item}</option>)}
+                      {editingTransactionId !== null && category && !variableCategories.includes(category) && (
+                        <option value={category}>{category}</option>
+                      )}
+                    </select>
+                  </label>
+                )}
+
+                {transactionType === "Income" && (
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>Income Category</span>
+                    <input style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary" />
+                  </label>
+                )}
+
+                {transactionType !== "Transfer" ? (
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>Account</span>
+                    <select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required>
+                      <option value="">Choose account</option>
+                      {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <label style={styles.field}>
+                      <span style={styles.fieldLabel}>From Account</span>
+                      <select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required>
+                        <option value="">Choose source account</option>
+                        {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </label>
+                    <label style={styles.field}>
+                      <span style={styles.fieldLabel}>To Account</span>
+                      <select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required>
+                        <option value="">Choose destination account</option>
+                        {accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
+
+                <label style={styles.field}>
+                  <span style={styles.fieldLabel}>Paid By</span>
+                  <select style={styles.input} value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+                    <option>Yi Xuan</option>
+                    <option>Fer</option>
+                  </select>
+                </label>
+
+                <label style={styles.field}>
+                  <span style={styles.fieldLabel}>Belongs To</span>
+                  <select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}>
+                    <option value="NATYEX">NATYEX</option>
+                    <option value="Yi Xuan">Yi Xuan</option>
+                    <option value="Fer">Fer</option>
+                  </select>
+                </label>
+
+                <label style={{ ...styles.field, gridColumn: "1 / -1" }}>
+                  <span style={styles.fieldLabel}>Remark</span>
+                  <input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" />
+                </label>
+              </div>
+
+              {transactionType === "Transfer" && fromAccount && toAccount && fromAccount === toAccount && (
+                <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>
+              )}
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 22 }}>
+                <button type="submit" style={styles.submitButton}>
+                  {editingTransactionId !== null ? "Save Changes" : "Save Transaction"}
+                </button>
+                <button type="button" style={styles.cancelButton} onClick={closeTransactionForm}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
