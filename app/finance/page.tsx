@@ -244,6 +244,18 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 12,
     fontFamily: "inherit",
   },
+  compactInput: {
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    border: "1px solid #e3e7e1",
+    borderRadius: 7,
+    padding: "7px 8px",
+    background: "#fff",
+    color: "#34433e",
+    fontSize: 11,
+    fontFamily: "inherit",
+  },
   submitButton: {
     border: "none",
     borderRadius: 9,
@@ -254,8 +266,17 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 600,
     cursor: "pointer",
   },
+  cancelButton: {
+    border: "1px solid #e3e7e1",
+    borderRadius: 9,
+    padding: "11px 18px",
+    background: "#fff",
+    color: "#68776f",
+    fontSize: 12,
+    cursor: "pointer",
+  },
   tableWrap: { overflowX: "auto", width: "100%" },
-  table: { width: "100%", borderCollapse: "collapse", minWidth: 760, fontSize: 12 },
+  table: { width: "100%", borderCollapse: "collapse", minWidth: 820, fontSize: 12 },
   th: {
     textAlign: "left",
     padding: "12px 10px",
@@ -293,8 +314,10 @@ export default function FinancePage() {
   const [toAccount, setToAccount] = useState("");
   const [remark, setRemark] = useState("");
 
+  const [editingTransactionId, setEditingTransactionId] = useState<number | null>(null);
+
   const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
-  const [fixedPaymentDate, setFixedPaymentDate] = useState(today());
+  const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
   const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
 
   useEffect(() => {
@@ -331,7 +354,7 @@ export default function FinancePage() {
 
   useEffect(() => {
     setSelectedFixedIds([]);
-    setFixedPaymentDate(today());
+    setFixedPaymentDates({});
   }, [filterMonth]);
 
   const visibleTransactions = useMemo(() => {
@@ -366,10 +389,28 @@ export default function FinancePage() {
     );
   }
 
+  function updateFixedPaymentDate(id: string, value: string) {
+    setFixedPaymentDates((current) => ({ ...current, [id]: value }));
+  }
+
   function toggleFixedExpense(id: string, checked: boolean) {
     setSelectedFixedIds((current) =>
       checked ? [...current, id] : current.filter((item) => item !== id),
     );
+  }
+
+  function resetTransactionForm() {
+    setEditingTransactionId(null);
+    setTransactionType("Expense");
+    setDate(today());
+    setAmount("");
+    setCategory("");
+    setPaidBy("Yi Xuan");
+    setBelongsTo("NATYEX");
+    setAccount("");
+    setFromAccount("");
+    setToAccount("");
+    setRemark("");
   }
 
   function addTransaction(event: FormEvent<HTMLFormElement>) {
@@ -384,28 +425,60 @@ export default function FinancePage() {
       return;
     }
 
-    const newTransaction: Transaction = {
-      id: Date.now(),
+    if (transactionType === "Expense" && !category) return;
+
+    const updatedTransaction: Transaction = {
+      id: editingTransactionId ?? Date.now(),
       date,
       type: transactionType,
       amount: numericAmount,
-      category: transactionType === "Expense" ? category : transactionType === "Income" ? category.trim() || "Income" : "Transfer",
+      category:
+        transactionType === "Expense"
+          ? category
+          : transactionType === "Income"
+            ? category.trim() || "Income"
+            : "Transfer",
       paidBy,
       belongsTo,
       account: transactionType === "Transfer" ? "" : account,
       fromAccount: transactionType === "Transfer" ? fromAccount : undefined,
       toAccount: transactionType === "Transfer" ? toAccount : undefined,
       remark: remark.trim(),
+      fixedItemId: editingTransactionId
+        ? transactions.find((item) => item.id === editingTransactionId)?.fixedItemId
+        : undefined,
     };
 
-    setTransactions((current) => [newTransaction, ...current]);
-    setAmount("");
-    setCategory("");
-    setAccount("");
-    setFromAccount("");
-    setToAccount("");
-    setRemark("");
-    setDate(today());
+    if (editingTransactionId !== null) {
+      setTransactions((current) =>
+        current.map((item) =>
+          item.id === editingTransactionId ? updatedTransaction : item,
+        ),
+      );
+    } else {
+      setTransactions((current) => [updatedTransaction, ...current]);
+    }
+
+    resetTransactionForm();
+  }
+
+  function editTransaction(item: Transaction) {
+    setEditingTransactionId(item.id);
+    setTransactionType(item.type);
+    setDate(item.date);
+    setAmount(String(item.amount));
+    setCategory(item.category === "Transfer" ? "" : item.category);
+    setPaidBy(item.paidBy);
+    setBelongsTo(item.belongsTo);
+    setAccount(item.account || "");
+    setFromAccount(item.fromAccount || "");
+    setToAccount(item.toAccount || "");
+    setRemark(item.remark || "");
+
+    document.getElementById("transaction-form")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   }
 
   function addSelectedFixedExpenses() {
@@ -415,12 +488,21 @@ export default function FinancePage() {
     }
 
     const selectedItems = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id));
-    const invalidItem = selectedItems.find(
-      (item) => !item.amount || Number(item.amount) <= 0 || !item.account,
-    );
+
+    const invalidItem = selectedItems.find((item) => {
+      const paymentDate = fixedPaymentDates[item.id] || today();
+      return (
+        !item.amount ||
+        !Number.isFinite(Number(item.amount)) ||
+        Number(item.amount) <= 0 ||
+        !item.account ||
+        !paymentDate ||
+        !paymentDate.startsWith(filterMonth)
+      );
+    });
 
     if (invalidItem) {
-      alert(`Please enter a valid amount and select an account for ${invalidItem.name}.`);
+      alert(`Please check the date, amount and account for ${invalidItem.name}. The payment date must be within the selected month.`);
       return;
     }
 
@@ -434,7 +516,7 @@ export default function FinancePage() {
       .filter((item) => !alreadyAdded.has(item.id))
       .map((item, index): Transaction => ({
         id: Date.now() + index,
-        date: fixedPaymentDate,
+        date: fixedPaymentDates[item.id] || today(),
         type: "Expense",
         amount: Number(item.amount),
         category: item.name,
@@ -458,9 +540,11 @@ export default function FinancePage() {
   function deleteTransaction(id: number) {
     if (!window.confirm("Delete this transaction?")) return;
     setTransactions((current) => current.filter((item) => item.id !== id));
+    if (editingTransactionId === id) resetTransactionForm();
   }
 
   function startQuickAction(type: TransactionType) {
+    resetTransactionForm();
     setTransactionType(type);
     document.getElementById("transaction-form")?.scrollIntoView({
       behavior: "smooth",
@@ -535,7 +619,9 @@ export default function FinancePage() {
         <h2 style={styles.sectionHeading}>Transactions</h2>
 
         <div style={{ ...styles.panel, marginBottom: 16 }}>
-          <h3 id="transaction-form" style={{ fontSize: 15, margin: "0 0 16px" }}>Add Transaction</h3>
+          <h3 id="transaction-form" style={{ fontSize: 15, margin: "0 0 16px" }}>
+            {editingTransactionId !== null ? "Edit Transaction" : "Add Transaction"}
+          </h3>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
             {(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => (
@@ -568,6 +654,9 @@ export default function FinancePage() {
                   <select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required>
                     <option value="">Choose category</option>
                     {variableCategories.map((item) => <option key={item} value={item}>{item}</option>)}
+                    {editingTransactionId !== null && category && !variableCategories.includes(category) && (
+                      <option value={category}>{category}</option>
+                    )}
                   </select>
                 </label>
               )}
@@ -633,8 +722,15 @@ export default function FinancePage() {
               <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>
             )}
 
-            <div style={{ marginTop: 18 }}>
-              <button type="submit" style={styles.submitButton}>Save Transaction</button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18 }}>
+              <button type="submit" style={styles.submitButton}>
+                {editingTransactionId !== null ? "Save Changes" : "Save Transaction"}
+              </button>
+              {editingTransactionId !== null && (
+                <button type="button" style={styles.cancelButton} onClick={resetTransactionForm}>
+                  Cancel Edit
+                </button>
+              )}
             </div>
           </form>
         </div>
@@ -643,7 +739,9 @@ export default function FinancePage() {
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <div>
               <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3>
-              <p style={{ ...styles.muted, margin: 0 }}>Tick the expenses for this month. You can edit each amount and account.</p>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                Tick each item and enter its own payment date and amount.
+              </p>
             </div>
             <label style={styles.field}>
               <span style={styles.fieldLabel}>Month</span>
@@ -651,77 +749,103 @@ export default function FinancePage() {
             </label>
           </div>
 
-          <div style={{ marginTop: 16 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(130px, 1fr) minmax(110px, 145px) minmax(150px, 1.2fr) 34px", gap: 10, padding: "9px 0", borderBottom: "1px solid #e9ede7" }}>
-              <span style={styles.fieldLabel}>Fixed Expense</span>
-              <span style={styles.fieldLabel}>Amount (RM)</span>
-              <span style={styles.fieldLabel}>Account</span>
-              <span />
-            </div>
+          <div style={{ marginTop: 14, overflowX: "auto" }}>
+            <div style={{ minWidth: 690 }}>
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
+                gap: 8,
+                padding: "8px 6px",
+                borderBottom: "1px solid #e9ede7",
+              }}>
+                <span style={styles.fieldLabel}>Fixed Expense</span>
+                <span style={styles.fieldLabel}>Payment Date</span>
+                <span style={styles.fieldLabel}>Amount (RM)</span>
+                <span style={styles.fieldLabel}>Account</span>
+                <span style={styles.fieldLabel}>Status</span>
+              </div>
 
-            {fixedExpenses.map((item) => {
-              const alreadyAdded = alreadyAddedFixedIds.has(item.id);
-              return (
-                <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 1fr) minmax(110px, 145px) minmax(150px, 1.2fr) 34px", gap: 10, alignItems: "center", padding: "9px 0", borderBottom: "1px solid #f0f2ee" }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedFixedIds.includes(item.id)}
-                      disabled={alreadyAdded}
-                      onChange={(e) => toggleFixedExpense(item.id, e.target.checked)}
-                    />
-                    <span style={{ fontSize: 12, color: "#526159" }}>{item.name}</span>
-                  </label>
-                  <input
-                    style={styles.input}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={item.amount}
-                    onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)}
-                  />
-                  <select
-                    style={styles.input}
-                    value={item.account}
-                    onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}
+              {fixedExpenses.map((item) => {
+                const alreadyAdded = alreadyAddedFixedIds.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(145px, 1.3fr) minmax(130px, 1fr) minmax(95px, 0.8fr) minmax(145px, 1.2fr) 45px",
+                      gap: 8,
+                      alignItems: "center",
+                      padding: "6px",
+                      borderBottom: "1px solid #f0f2ee",
+                      background: selectedFixedIds.includes(item.id) ? "#f7f9f6" : "transparent",
+                    }}
                   >
-                    <option value="">Choose account</option>
-                    {accounts.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
-                  </select>
-                  <span title={alreadyAdded ? "Already added this month" : ""} style={{ fontSize: 10, color: alreadyAdded ? "#718b83" : "#a0aaa3" }}>
-                    {alreadyAdded ? "Added" : ""}
-                  </span>
-                </div>
-              );
-            })}
+                    <label style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedFixedIds.includes(item.id)}
+                        disabled={alreadyAdded}
+                        onChange={(e) => toggleFixedExpense(item.id, e.target.checked)}
+                      />
+                      <span style={{ fontSize: 11, color: "#526159" }}>{item.name}</span>
+                    </label>
+
+                    <input
+                      style={styles.compactInput}
+                      type="date"
+                      value={fixedPaymentDates[item.id] ?? `${filterMonth}-${String(new Date(`${filterMonth}-01T00:00:00`).getDate()).padStart(2, "0")}`}
+                      onChange={(e) => updateFixedPaymentDate(item.id, e.target.value)}
+                    />
+
+                    <input
+                      style={styles.compactInput}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={item.amount}
+                      onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)}
+                    />
+
+                    <select
+                      style={styles.compactInput}
+                      value={item.account}
+                      onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}
+                    >
+                      <option value="">Choose account</option>
+                      {accounts.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+                    </select>
+
+                    <span style={{ fontSize: 10, color: alreadyAdded ? "#718b83" : "#a0aaa3" }}>
+                      {alreadyAdded ? "Added" : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 16 }}>
-            <label style={styles.field}>
-              <span style={styles.fieldLabel}>Payment Date</span>
-              <input style={styles.input} type="date" value={fixedPaymentDate} onChange={(e) => setFixedPaymentDate(e.target.value)} />
-            </label>
-            <label style={styles.field}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
+            <label style={{ ...styles.field, minWidth: 145 }}>
               <span style={styles.fieldLabel}>Paid By</span>
               <select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}>
                 <option>Yi Xuan</option>
                 <option>Fer</option>
               </select>
             </label>
-          </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 18 }}>
-            <div>
-              <p style={{ ...styles.muted, margin: "0 0 4px" }}>Selected: {selectedFixedIds.length} item(s)</p>
-              <strong style={{ color: "#526d61" }}>RM {money(selectedFixedTotal)}</strong>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
+              <div>
+                <p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length} item(s)</p>
+                <strong style={{ color: "#526d61", fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong>
+              </div>
+              <button type="button" style={styles.submitButton} onClick={addSelectedFixedExpenses}>
+                Add Selected
+              </button>
             </div>
-            <button type="button" style={styles.submitButton} onClick={addSelectedFixedExpenses}>
-              Add Selected to This Month
-            </button>
           </div>
-          <p style={{ ...styles.muted, marginTop: 12 }}>
-            Once added, an item is marked as Added for this month to prevent duplicate records. You can still change its saved default amount for future months.
+          <p style={{ ...styles.muted, marginTop: 10, marginBottom: 0 }}>
+            Each fixed expense is saved with its own payment date and amount. Added items cannot be added twice in the same month.
           </p>
         </div>
 
@@ -756,7 +880,7 @@ export default function FinancePage() {
             <table style={styles.table}>
               <thead>
                 <tr>
-                  {["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", ""].map((heading) => (
+                  {["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => (
                     <th key={heading} style={styles.th}>{heading}</th>
                   ))}
                 </tr>
@@ -782,13 +906,22 @@ export default function FinancePage() {
                       </td>
                       <td style={styles.td}>{item.remark || "—"}</td>
                       <td style={styles.td}>
-                        <button
-                          type="button"
-                          onClick={() => deleteTransaction(item.id)}
-                          style={{ border: "none", background: "transparent", color: "#a56c62", cursor: "pointer", fontSize: 11 }}
-                        >
-                          Delete
-                        </button>
+                        <div style={{ display: "flex", gap: 10 }}>
+                          <button
+                            type="button"
+                            onClick={() => editTransaction(item)}
+                            style={{ border: "none", background: "transparent", color: "#526d61", cursor: "pointer", fontSize: 11 }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTransaction(item.id)}
+                            style={{ border: "none", background: "transparent", color: "#a56c62", cursor: "pointer", fontSize: 11 }}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -821,3 +954,4 @@ export default function FinancePage() {
     </main>
   );
 }
+
