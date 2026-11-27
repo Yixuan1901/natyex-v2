@@ -1063,7 +1063,7 @@ export default function FinancePage() {
         <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" /></label>
       </div>
       <p style={{ ...styles.muted, marginTop: 10 }}>Balance after record = previous balance + total contribution + dividend / adjustment. Rate is calculated on the balance after contribution.</p>
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{isModal ? "Save Changes" : "Add EPF Record"}</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetEpfForm}>Cancel</button></div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{editingEpfId !== null ? "Save Changes" : "Add EPF Record"}</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetEpfForm}>Cancel</button></div>
     </form>;
   }
 
@@ -1081,7 +1081,7 @@ export default function FinancePage() {
         <article style={styles.metricCard}><div style={styles.metricLabel}>Combined EPF Balance</div><div style={styles.metricValue}>RM {money(combinedEpfBalance)}</div><div style={styles.muted}>Yi Xuan + Fer</div></article>
       </div>
       <div style={{ marginTop: 20, padding: 15, background: "#f7f8f5", borderRadius: 11 }}><div style={styles.metricGrid}><div><div style={styles.metricLabel}>Total Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEpfContributions)}</strong></div><div><div style={styles.metricLabel}>Total Records</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>{epfRecords.length}</strong></div></div></div>
-      {editingEpfId === null && <div style={{ marginTop: 22 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Monthly EPF Record</h4>{epfForm()}</div>}
+      {editingEpfId === null && <div style={{ marginTop: 22 }}><button type="button" style={styles.submit} onClick={() => { resetEpfForm(); setEditModal("epf"); }}>+ Add Monthly EPF Record</button></div>}
       <div style={{ marginTop: 26 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>EPF Records</h4>
         {sortedRecords.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No EPF records yet. Set each opening balance, then add the first record.</p> :
           <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 900 }}><thead><tr>{["Date", "Member", "Total Contribution (RM)", "Adjustment", "Balance After Record (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead><tbody>
@@ -1284,7 +1284,7 @@ export default function FinancePage() {
         {editModal === "savings" && <>{modalHeader("Edit Savings Record", "Update this savings record.")}{savingsForm(true)}</>}
         {editModal === "goal" && <>{modalHeader("Edit Savings Goal", "Update the target and progress for this goal.")}{goalForm(true)}</>}
         {editModal === "fd" && <>{modalHeader("Edit Fixed Deposit", "Update the details of this fixed deposit.")}{fdForm(true)}</>}
-        {editModal === "epf" && <>{modalHeader("Edit EPF Record", "Update this member's EPF record.")}{epfForm(true)}</>}
+        {editModal === "epf" && <>{modalHeader(editingEpfId === null ? "Add Monthly EPF Record" : "Edit EPF Record", editingEpfId === null ? "Record this month's EPF contribution and adjustment." : "Update this member's EPF record.")}{epfForm(true)}</>}
         {editModal === "loan" && <>{modalHeader("Home Loan Details", "Update your mortgage information and current outstanding balance.")}{loanForm()}</>}
         {editModal === "repayment" && <>{modalHeader(editingRepaymentId === null ? "Add Repayment Record" : "Edit Repayment Record", "Record the monthly home loan repayment.")}{repaymentForm()}</>}
       </div>
