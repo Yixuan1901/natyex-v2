@@ -7,7 +7,7 @@ type TransactionType = "Income" | "Expense" | "Transfer";
 type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Accounts & Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
 type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
 type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
-type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | null;
+type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | null;
 
 type Transaction = {
   id: number; date: string; type: TransactionType; amount: number; category: string;
@@ -19,6 +19,15 @@ type BudgetEntry = { id: number; month: string; category: string; amount: number
 type SavingsEntry = { id: number; date: string; owner: FinanceView; account: string; amount: number; remark: string };
 type SavingsGoal = { id: number; name: string; target: number; saved: number; deadline: string; remark: string };
 type FixedDeposit = { id: number; bank: string; principal: number; startDate: string; maturityDate: string; rate: number; remark: string };
+type EPFEntry = {
+  id: number;
+  date: string;
+  member: "Yi Xuan" | "Fer";
+  employeeContribution: number;
+  employerContribution: number;
+  totalBalance: number;
+  remark: string;
+};
 
 const STORAGE = {
   transactions: "natyex-finance-transactions",
@@ -28,6 +37,7 @@ const STORAGE = {
   savings: "natyex-finance-savings",
   goals: "natyex-finance-savings-goals",
   fixedDeposits: "natyex-finance-fixed-deposits",
+  epf: "natyex-finance-epf",
 };
 
 const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
@@ -70,7 +80,6 @@ const overviewItems = [
 ];
 
 const sectionDetails = {
-  "EPF Savings": { description: "Maintain separate EPF records for Fer and Yi Xuan.", details: ["Fer EPF", "Yi Xuan EPF", "EPF History"] },
   "Home Loan": { description: "Track the home loan balance, repayments and projections.", details: ["Loan Balance", "Repayment Records", "Home Loan Simulator"] },
   "Assets & Liabilities": { description: "Keep track of assets, liabilities and the overall financial position.", details: ["Assets", "Liabilities", "Overall Financial Position", "Net Worth"] },
 };
@@ -128,6 +137,7 @@ export default function FinancePage() {
   const [savings, setSavings] = useState<SavingsEntry[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [fixedDeposits, setFixedDeposits] = useState<FixedDeposit[]>([]);
+  const [epfRecords, setEpfRecords] = useState<EPFEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
 
@@ -177,7 +187,15 @@ export default function FinancePage() {
   const [fdRemark, setFdRemark] = useState("");
   const [editingFdId, setEditingFdId] = useState<number | null>(null);
 
-  // Shared popup state for all Edit actions.
+  // EPF form state
+  const [epfDate, setEpfDate] = useState(today());
+  const [epfMember, setEpfMember] = useState<"Yi Xuan" | "Fer">("Yi Xuan");
+  const [epfEmployeeContribution, setEpfEmployeeContribution] = useState("");
+  const [epfEmployerContribution, setEpfEmployerContribution] = useState("");
+  const [epfTotalBalance, setEpfTotalBalance] = useState("");
+  const [epfRemark, setEpfRemark] = useState("");
+  const [editingEpfId, setEditingEpfId] = useState<number | null>(null);
+
   const [editModal, setEditModal] = useState<EditModal>(null);
 
   useEffect(() => {
@@ -190,6 +208,7 @@ export default function FinancePage() {
       const savedSavings = read(STORAGE.savings);
       const savedGoals = read(STORAGE.goals);
       const savedFDs = read(STORAGE.fixedDeposits);
+      const savedEPF = read(STORAGE.epf);
 
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
       if (savedFixedExpenses) {
@@ -201,6 +220,7 @@ export default function FinancePage() {
       if (savedSavings) setSavings(JSON.parse(savedSavings));
       if (savedGoals) setGoals(JSON.parse(savedGoals));
       if (savedFDs) setFixedDeposits(JSON.parse(savedFDs));
+      if (savedEPF) setEpfRecords(JSON.parse(savedEPF));
     } catch {
       console.error("Unable to load Finance data.");
     }
@@ -217,10 +237,11 @@ export default function FinancePage() {
       localStorage.setItem(STORAGE.savings, JSON.stringify(savings));
       localStorage.setItem(STORAGE.goals, JSON.stringify(goals));
       localStorage.setItem(STORAGE.fixedDeposits, JSON.stringify(fixedDeposits));
+      localStorage.setItem(STORAGE.epf, JSON.stringify(epfRecords));
     } catch {
       console.error("Unable to save Finance data.");
     }
-  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, loaded]);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, loaded]);
 
   const visibleTransactions = useMemo(
     () => transactions.filter((item) => item.date.startsWith(filterMonth))
@@ -251,6 +272,18 @@ export default function FinancePage() {
   const totalSavings = savings.reduce((sum, item) => sum + item.amount, 0);
   const totalFDPrincipal = fixedDeposits.reduce((sum, item) => sum + item.principal, 0);
   const money = (value: number) => value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const latestEpfByMember = useMemo(() => {
+    const sorted = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return {
+      "Yi Xuan": sorted.find((item) => item.member === "Yi Xuan"),
+      Fer: sorted.find((item) => item.member === "Fer"),
+    };
+  }, [epfRecords]);
+
+  const combinedEpfBalance = (latestEpfByMember["Yi Xuan"]?.totalBalance ?? 0) + (latestEpfByMember.Fer?.totalBalance ?? 0);
+  const totalEmployeeContributions = epfRecords.reduce((sum, item) => sum + item.employeeContribution, 0);
+  const totalEmployerContributions = epfRecords.reduce((sum, item) => sum + item.employerContribution, 0);
 
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
@@ -436,11 +469,71 @@ export default function FinancePage() {
     if (editingFdId === id) { resetFDForm(); setEditModal(null); }
   }
 
+  // EPF
+  function resetEpfForm() {
+    setEditingEpfId(null);
+    setEpfDate(today());
+    setEpfMember("Yi Xuan");
+    setEpfEmployeeContribution("");
+    setEpfEmployerContribution("");
+    setEpfTotalBalance("");
+    setEpfRemark("");
+  }
+
+  function saveEpf(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const employee = Number(epfEmployeeContribution || 0);
+    const employer = Number(epfEmployerContribution || 0);
+    const balance = Number(epfTotalBalance);
+
+    if (!epfDate || !Number.isFinite(employee) || employee < 0 ||
+      !Number.isFinite(employer) || employer < 0 ||
+      !Number.isFinite(balance) || balance < 0) return;
+
+    const entry: EPFEntry = {
+      id: editingEpfId ?? Date.now(),
+      date: epfDate,
+      member: epfMember,
+      employeeContribution: employee,
+      employerContribution: employer,
+      totalBalance: balance,
+      remark: epfRemark.trim(),
+    };
+
+    setEpfRecords((current) => editingEpfId === null
+      ? [entry, ...current]
+      : current.map((item) => item.id === editingEpfId ? entry : item));
+
+    resetEpfForm();
+    setEditModal(null);
+  }
+
+  function editEpf(item: EPFEntry) {
+    setEditingEpfId(item.id);
+    setEpfDate(item.date);
+    setEpfMember(item.member);
+    setEpfEmployeeContribution(String(item.employeeContribution));
+    setEpfEmployerContribution(String(item.employerContribution));
+    setEpfTotalBalance(String(item.totalBalance));
+    setEpfRemark(item.remark || "");
+    setEditModal("epf");
+  }
+
+  function deleteEpf(id: number) {
+    if (!window.confirm("Delete this EPF record?")) return;
+    setEpfRecords((current) => current.filter((item) => item.id !== id));
+    if (editingEpfId === id) {
+      resetEpfForm();
+      setEditModal(null);
+    }
+  }
+
   function closeEditModal() {
     if (editModal === "budget") cancelBudgetEdit();
     if (editModal === "savings") resetSavingsForm();
     if (editModal === "goal") resetGoalForm();
     if (editModal === "fd") resetFDForm();
+    if (editModal === "epf") resetEpfForm();
     if (editModal === "balance") { setEditingBalance(null); setBalanceInput(""); }
     setEditModal(null);
   }
@@ -450,8 +543,13 @@ export default function FinancePage() {
 
   function renderOverview() {
     const values = [
-      `RM ${money(totals.income - totals.expenses)}`, `RM ${money(totals.income)}`,
-      `RM ${money(totals.expenses)}`, `RM ${money(totalSavings + totalFDPrincipal)}`, "—", "—", "—",
+      `RM ${money(totals.income - totals.expenses)}`,
+      `RM ${money(totals.income)}`,
+      `RM ${money(totals.expenses)}`,
+      `RM ${money(totalSavings + totalFDPrincipal)}`,
+      `RM ${money(combinedEpfBalance)}`,
+      "—",
+      "—",
     ];
     return <>
       <div style={styles.section}>
@@ -460,7 +558,7 @@ export default function FinancePage() {
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
-        <p style={{ ...styles.muted, marginTop: 12 }}>EPF, Home Loan and Net Worth figures will be connected when their respective sections are implemented.</p>
+        <p style={{ ...styles.muted, marginTop: 12 }}>EPF is connected. Home Loan and Net Worth figures will be connected when their respective sections are implemented.</p>
       </div>
       <div style={styles.section}>
         <h2 style={styles.heading}>Monthly Summary</h2>
@@ -765,7 +863,122 @@ export default function FinancePage() {
     </>;
   }
 
-  function renderPlaceholder(tab: "EPF Savings" | "Home Loan" | "Assets & Liabilities") {
+  function epfForm(isModal = false) {
+    return <form onSubmit={saveEpf}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}>
+          <span style={styles.fieldLabel}>Record Date</span>
+          <input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required />
+        </label>
+        <label style={styles.field}>
+          <span style={styles.fieldLabel}>Member</span>
+          <select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}>
+            <option value="Yi Xuan">Yi Xuan</option>
+            <option value="Fer">Fer</option>
+          </select>
+        </label>
+        <label style={styles.field}>
+          <span style={styles.fieldLabel}>Employee Contribution (RM)</span>
+          <input style={styles.input} type="number" min="0" step="0.01" value={epfEmployeeContribution} onChange={(e) => setEpfEmployeeContribution(e.target.value)} placeholder="0.00" />
+        </label>
+        <label style={styles.field}>
+          <span style={styles.fieldLabel}>Employer Contribution (RM)</span>
+          <input style={styles.input} type="number" min="0" step="0.01" value={epfEmployerContribution} onChange={(e) => setEpfEmployerContribution(e.target.value)} placeholder="0.00" />
+        </label>
+        <label style={styles.field}>
+          <span style={styles.fieldLabel}>Total EPF Balance (RM)</span>
+          <input style={styles.input} type="number" min="0" step="0.01" value={epfTotalBalance} onChange={(e) => setEpfTotalBalance(e.target.value)} placeholder="Enter current balance" required />
+        </label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}>
+          <span style={styles.fieldLabel}>Remark</span>
+          <input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" />
+        </label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+        <button type="submit" style={styles.submit}>{isModal ? "Save Changes" : "Add EPF Record"}</button>
+        <button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetEpfForm}>Cancel</button>
+      </div>
+    </form>;
+  }
+
+  function renderEPF() {
+    const sortedRecords = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const memberRecords = (member: "Yi Xuan" | "Fer") => sortedRecords.filter((item) => item.member === member);
+    return <div style={styles.panel}>
+      <div style={{ marginBottom: 16 }}>
+        <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>EPF Savings</h3>
+        <p style={{ ...styles.muted, margin: 0 }}>Keep monthly EPF contribution records and update each member's total balance.</p>
+      </div>
+
+      <div style={styles.metricGrid}>
+        {(["Yi Xuan", "Fer"] as const).map((member) => (
+          <article key={member} style={styles.metricCard}>
+            <div style={styles.metricLabel}>{member} · Latest EPF Balance</div>
+            <div style={styles.metricValue}>RM {money(latestEpfByMember[member]?.totalBalance ?? 0)}</div>
+            <div style={styles.muted}>{latestEpfByMember[member]?.date ?? "No record yet"}</div>
+          </article>
+        ))}
+        <article style={styles.metricCard}>
+          <div style={styles.metricLabel}>Combined EPF Balance</div>
+          <div style={styles.metricValue}>RM {money(combinedEpfBalance)}</div>
+          <div style={styles.muted}>Latest balance of both members</div>
+        </article>
+      </div>
+
+      <div style={{ marginTop: 20, padding: 15, background: "#f7f8f5", borderRadius: 11 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: "#526d61" }}>Contribution History Summary</div>
+        <div style={styles.metricGrid}>
+          <div><div style={styles.metricLabel}>Employee Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEmployeeContributions)}</strong></div>
+          <div><div style={styles.metricLabel}>Employer Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEmployerContributions)}</strong></div>
+          <div><div style={styles.metricLabel}>Total Records</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>{epfRecords.length}</strong></div>
+        </div>
+      </div>
+
+      {editingEpfId === null && <div style={{ marginTop: 22 }}>
+        <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Monthly EPF Record</h4>
+        {epfForm()}
+      </div>}
+
+      <div style={{ marginTop: 26 }}>
+        <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>EPF Records</h4>
+        {sortedRecords.length === 0 ? (
+          <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No EPF records yet. Add the first record above.</p>
+        ) : (
+          <div style={styles.tableWrap}>
+            <table style={{ ...styles.table, minWidth: 950 }}>
+              <thead>
+                <tr>{["Record Date", "Member", "Employee Contribution (RM)", "Employer Contribution (RM)", "Total Balance (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr>
+              </thead>
+              <tbody>
+                {sortedRecords.map((item) => (
+                  <tr key={item.id}>
+                    <td style={styles.td}>{item.date}</td>
+                    <td style={styles.td}>{item.member}</td>
+                    <td style={styles.td}>{money(item.employeeContribution)}</td>
+                    <td style={styles.td}>{money(item.employerContribution)}</td>
+                    <td style={{ ...styles.td, fontWeight: 700 }}>{money(item.totalBalance)}</td>
+                    <td style={styles.td}>{item.remark || "—"}</td>
+                    <td style={styles.td}>
+                      <div style={{ display: "flex", gap: 10 }}>
+                        <button type="button" onClick={() => editEpf(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button>
+                        <button type="button" onClick={() => deleteEpf(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <p style={{ ...styles.muted, marginTop: 16 }}>
+        Total EPF Balance is a manually entered balance snapshot for each record date. Contributions are recorded separately and are not automatically added to the balance. EPF records do not change transactions or bank account balances.
+      </p>
+    </div>;
+  }
+
+  function renderPlaceholder(tab: "Home Loan" | "Assets & Liabilities") {
     const details = sectionDetails[tab];
     return <div style={styles.panel}><h2 style={{ fontSize: 19, margin: "0 0 8px" }}>{tab}</h2><p style={styles.muted}>{details.description}</p><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 20 }}>{details.details.map((item) => <div key={item} style={{ background: "#f5f7f3", border: "1px solid #e8ece6", borderRadius: 11, padding: 16 }}><div style={{ color: "#526d61", fontSize: 13, fontWeight: 600 }}>{item}</div><p style={{ ...styles.muted, marginBottom: 0 }}>To be implemented in this section.</p></div>)}</div></div>;
   }
@@ -800,7 +1013,7 @@ export default function FinancePage() {
       {activeTab === "Transactions" && renderTransactions()}
       {activeTab === "Monthly Budget & Reports" && renderBudget()}
       {activeTab === "Accounts & Savings" && renderAccounts()}
-      {activeTab === "EPF Savings" && renderPlaceholder("EPF Savings")}
+      {activeTab === "EPF Savings" && renderEPF()}
       {activeTab === "Home Loan" && renderPlaceholder("Home Loan")}
       {activeTab === "Assets & Liabilities" && renderPlaceholder("Assets & Liabilities")}
     </section>
@@ -835,7 +1048,7 @@ export default function FinancePage() {
       </div>
     </div>}
 
-    {/* Edit popups for account balances, budget, savings, goals and FD */}
+    {/* Edit popups */}
     {editModal && <div style={styles.modalOverlay} onMouseDown={(event) => { if (event.target === event.currentTarget) closeEditModal(); }}>
       <div style={styles.modal} role="dialog" aria-modal="true">
         {editModal === "balance" && <>
@@ -849,6 +1062,7 @@ export default function FinancePage() {
         {editModal === "savings" && <>{modalHeader("Edit Savings Record", "Update this savings record.")}{savingsForm(true)}</>}
         {editModal === "goal" && <>{modalHeader("Edit Savings Goal", "Update the target and progress for this goal.")}{goalForm(true)}</>}
         {editModal === "fd" && <>{modalHeader("Edit Fixed Deposit", "Update the details of this fixed deposit.")}{fdForm(true)}</>}
+        {editModal === "epf" && <>{modalHeader("Edit EPF Record", "Update this member's EPF record.")}{epfForm(true)}</>}
       </div>
     </div>}
   </main>;
