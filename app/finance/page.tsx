@@ -7,7 +7,8 @@ type TransactionType = "Income" | "Expense" | "Transfer";
 type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Accounts & Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
 type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
 type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
-type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | null;
+type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | "asset" | null;
+type ManualPosition = { id: number; type: "Asset" | "Liability"; name: string; category: string; value: number; owner: FinanceView; remark: string };
 
 type Transaction = {
   id: number; date: string; type: TransactionType; amount: number; category: string;
@@ -65,6 +66,7 @@ const STORAGE = {
   epfOpeningBalances: "natyex-finance-epf-opening-balances",
   homeLoan: "natyex-finance-home-loan",
   repayments: "natyex-finance-home-loan-repayments",
+  manualPositions: "natyex-finance-manual-assets-liabilities",
 };
 
 const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
@@ -177,6 +179,14 @@ export default function FinancePage() {
   const [epfRecords, setEpfRecords] = useState<EPFEntry[]>([]);
   const [homeLoan, setHomeLoan] = useState<HomeLoan>(defaultLoan);
   const [repayments, setRepayments] = useState<Repayment[]>([]);
+  const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
+  const [positionType, setPositionType] = useState<"Asset" | "Liability">("Asset");
+  const [positionName, setPositionName] = useState("");
+  const [positionCategory, setPositionCategory] = useState("Other");
+  const [positionValue, setPositionValue] = useState("");
+  const [positionOwner, setPositionOwner] = useState<FinanceView>("NATYEX");
+  const [positionRemark, setPositionRemark] = useState("");
+  const [editingPositionId, setEditingPositionId] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
 
@@ -272,6 +282,7 @@ export default function FinancePage() {
       const savedEPF = read(STORAGE.epf);
       const savedLoan = read(STORAGE.homeLoan);
       const savedRepayments = read(STORAGE.repayments);
+      const savedPositions = read(STORAGE.manualPositions);
 
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
       if (savedFixedExpenses) {
@@ -310,6 +321,7 @@ export default function FinancePage() {
       }
 
       if (savedLoan) setHomeLoan({ ...defaultLoan, ...JSON.parse(savedLoan) });
+      if (savedPositions) setManualPositions(JSON.parse(savedPositions));
       if (savedRepayments) setRepayments((JSON.parse(savedRepayments) as Array<Record<string, unknown>>).map((item) => ({
         id: Number(item.id), date: String(item.date ?? ""), amount: Number(item.amount ?? 0),
         extraPayment: Number(item.extraPayment ?? 0),
@@ -336,10 +348,11 @@ export default function FinancePage() {
       localStorage.setItem(STORAGE.epfOpeningBalances, JSON.stringify(epfOpeningBalances));
       localStorage.setItem(STORAGE.homeLoan, JSON.stringify(homeLoan));
       localStorage.setItem(STORAGE.repayments, JSON.stringify(repayments));
+      localStorage.setItem(STORAGE.manualPositions, JSON.stringify(manualPositions));
     } catch {
       console.error("Unable to save Finance data.");
     }
-  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, loaded]);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded]);
 
   const visibleTransactions = useMemo(
     () => transactions.filter((item) => item.date.startsWith(filterMonth))
@@ -382,6 +395,11 @@ export default function FinancePage() {
   const combinedEpfBalance = (latestEpfByMember["Yi Xuan"]?.balanceAfterRecord ?? epfOpeningBalances["Yi Xuan"]) + (latestEpfByMember.Fer?.balanceAfterRecord ?? epfOpeningBalances.Fer);
   const totalEpfContributions = epfRecords.reduce((sum, item) => sum + item.totalContribution, 0);
   const homeLoanBalance = homeLoan.currentBalance;
+  const linkedAccountAssets = Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0);
+  const linkedFixedDepositAssets = fixedDeposits.reduce((sum, item) => sum + (Number(item.principal) || 0), 0);
+  const manualAssetTotal = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
+  const manualLiabilityTotal = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
+  const netWorth = linkedAccountAssets + linkedFixedDepositAssets + combinedEpfBalance + manualAssetTotal - homeLoanBalance - manualLiabilityTotal;
 
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
@@ -690,6 +708,17 @@ export default function FinancePage() {
     if (editingRepaymentId === id) { resetRepaymentForm(); setEditModal(null); }
   }
 
+  function resetPositionForm() { setEditingPositionId(null); setPositionType("Asset"); setPositionName(""); setPositionCategory("Other"); setPositionValue(""); setPositionOwner("NATYEX"); setPositionRemark(""); }
+  function savePosition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const entry: ManualPosition = { id: editingPositionId ?? Date.now(), type: positionType, name: positionName.trim(), category: positionCategory, value: Number(positionValue), owner: positionOwner, remark: positionRemark.trim() };
+    if (!entry.name || !Number.isFinite(entry.value) || entry.value < 0) return;
+    setManualPositions((current) => editingPositionId === null ? [entry, ...current] : current.map((item) => item.id === editingPositionId ? entry : item));
+    resetPositionForm(); setEditModal(null);
+  }
+  function editPosition(item: ManualPosition) { setEditingPositionId(item.id); setPositionType(item.type); setPositionName(item.name); setPositionCategory(item.category); setPositionValue(String(item.value)); setPositionOwner(item.owner); setPositionRemark(item.remark); setEditModal("asset"); }
+  function deletePosition(id: number) { if (window.confirm("Delete this record?")) setManualPositions((current) => current.filter((item) => item.id !== id)); }
+
   function closeEditModal() {
     if (editModal === "budget") cancelBudgetEdit();
     if (editModal === "savings") resetSavingsForm();
@@ -698,6 +727,7 @@ export default function FinancePage() {
     if (editModal === "epf") resetEpfForm();
     if (editModal === "repayment") resetRepaymentForm();
     if (editModal === "balance") { setEditingBalance(null); setBalanceInput(""); }
+    if (editModal === "asset") resetPositionForm();
     setEditModal(null);
   }
 
@@ -738,7 +768,7 @@ export default function FinancePage() {
       `RM ${money(totalSavings + totalFDPrincipal)}`,
       `RM ${money(combinedEpfBalance)}`,
       homeLoan.bank ? `RM ${money(homeLoanBalance)}` : "—",
-      "—",
+      `RM ${money(netWorth)}`,
     ];
     return <>
       <div style={styles.section}>
@@ -747,7 +777,7 @@ export default function FinancePage() {
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
-        <p style={{ ...styles.muted, marginTop: 12 }}>Home Loan Balance is connected to your latest manually updated loan balance. Net Worth will be connected when Assets & Liabilities is implemented.</p>
+        <p style={{ ...styles.muted, marginTop: 12 }}>Net Worth is calculated from account balances, fixed deposits, EPF, manual assets, Home Loan and other manual liabilities.</p>
       </div>
       <div style={styles.section}>
         <h2 style={styles.heading}>Monthly Summary</h2>
@@ -1200,9 +1230,31 @@ export default function FinancePage() {
     </>;
   }
 
-  function renderPlaceholder(tab: "Assets & Liabilities") {
-    const details = sectionDetails[tab];
-    return <div style={styles.panel}><h2 style={{ fontSize: 19, margin: "0 0 8px" }}>{tab}</h2><p style={styles.muted}>{details.description}</p><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 20 }}>{details.details.map((item) => <div key={item} style={{ background: "#f5f7f3", border: "1px solid #e8ece6", borderRadius: 11, padding: 16 }}><div style={{ color: "#526d61", fontSize: 13, fontWeight: 600 }}>{item}</div><p style={{ ...styles.muted, marginBottom: 0 }}>To be implemented in this section.</p></div>)}</div></div>;
+  function renderAssetsLiabilities() {
+    const accountTotal = Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    const fdTotal = fixedDeposits.reduce((sum, item) => sum + (Number(item.principal) || 0), 0);
+    const autoAssets = accountTotal + fdTotal + combinedEpfBalance;
+    const manualAssets = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
+    const manualLiabilities = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
+    const totalAssets = autoAssets + manualAssets;
+    const totalLiabilities = homeLoan.currentBalance + manualLiabilities;
+    const records = [...manualPositions].sort((a, b) => b.id - a.id);
+    return <div style={styles.panel}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}><div><h2 style={{ fontSize: 19, margin: "0 0 6px" }}>Assets & Liabilities</h2><p style={{ ...styles.muted, margin: 0 }}>Automatic totals from Finance records, plus manually tracked items.</p></div><button type="button" style={styles.submit} onClick={() => { resetPositionForm(); setEditModal("asset"); }}>+ Add Asset / Liability</button></div>
+      <div style={{ ...styles.metricGrid, marginTop: 20 }}>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Total Assets</div><div style={styles.metricValue}>RM {money(totalAssets)}</div><div style={styles.muted}>Accounts, fixed deposits, EPF and manual assets</div></article>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Total Liabilities</div><div style={styles.metricValue}>RM {money(totalLiabilities)}</div><div style={styles.muted}>Home loan and manual liabilities</div></article>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Net Worth</div><div style={styles.metricValue}>RM {money(totalAssets - totalLiabilities)}</div><div className="text-xs" style={styles.muted}>Assets − Liabilities</div></article>
+      </div>
+      <div style={{ marginTop: 24 }}><h3 style={{ fontSize: 14, margin: "0 0 12px" }}>Automatically Linked Assets</h3><div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Source</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>How it is calculated</th></tr></thead><tbody>
+        <tr><td style={styles.td}>Bank Accounts & Cash / E-wallet</td><td style={styles.td}>{money(accountTotal)}</td><td style={styles.td}>Current account balances</td></tr>
+        <tr><td style={styles.td}>Fixed Deposits</td><td style={styles.td}>{money(fdTotal)}</td><td style={styles.td}>Total principal recorded</td></tr>
+        <tr><td style={styles.td}>EPF Savings</td><td style={styles.td}>{money(combinedEpfBalance)}</td><td style={styles.td}>Yi Xuan + Fer current EPF balances</td></tr>
+        <tr><td style={styles.td}>Home Loan</td><td style={styles.td}>{money(homeLoan.currentBalance)}</td><td style={styles.td}>Current outstanding loan balance (liability)</td></tr>
+      </tbody></table></div></div>
+      <div style={{ marginTop: 24 }}><h3 style={{ fontSize: 14, margin: "0 0 12px" }}>Manual Assets & Liabilities</h3>{records.length === 0 ? <p style={{ ...styles.muted, padding: 18, textAlign: "center" }}>No additional assets or liabilities recorded yet.</p> : <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Type</th><th style={styles.th}>Name</th><th style={styles.th}>Category</th><th style={styles.th}>Owner</th><th style={styles.th}>Value (RM)</th><th style={styles.th}>Remark</th><th style={styles.th}>Actions</th></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td style={styles.td}>{item.type}</td><td style={styles.td}>{item.name}</td><td style={styles.td}>{item.category}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{money(item.value)}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><button type="button" style={styles.cancel} onClick={() => editPosition(item)}>Edit</button> <button type="button" style={styles.cancel} onClick={() => deletePosition(item.id)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
+      <p style={{ ...styles.muted, marginTop: 16 }}>To avoid double counting, savings records and savings goals are not added separately. Fixed deposits are counted by principal. Property and vehicle values can be entered manually. Do not add bank or EPF balances again as manual assets.</p>
+    </div>;
   }
 
   function modalHeader(title: string, subtitle: string) {
@@ -1237,7 +1289,7 @@ export default function FinancePage() {
       {activeTab === "Accounts & Savings" && renderAccounts()}
       {activeTab === "EPF Savings" && renderEPF()}
       {activeTab === "Home Loan" && renderHomeLoan()}
-      {activeTab === "Assets & Liabilities" && renderPlaceholder("Assets & Liabilities")}
+      {activeTab === "Assets & Liabilities" && renderAssetsLiabilities()}
     </section>
 
     <footer style={styles.footer}>NATYEX Finance · Shared Finances and Financial Records</footer>
@@ -1287,6 +1339,14 @@ export default function FinancePage() {
         {editModal === "epf" && <>{modalHeader(editingEpfId === null ? "Add Monthly EPF Record" : "Edit EPF Record", editingEpfId === null ? "Record this month's EPF contribution and adjustment." : "Update this member's EPF record.")}{epfForm(true)}</>}
         {editModal === "loan" && <>{modalHeader("Home Loan Details", "Update your mortgage information and current outstanding balance.")}{loanForm()}</>}
         {editModal === "repayment" && <>{modalHeader(editingRepaymentId === null ? "Add Repayment Record" : "Edit Repayment Record", "Record the monthly home loan repayment.")}{repaymentForm()}</>}
+        {editModal === "asset" && <>{modalHeader(editingPositionId === null ? "Add Asset / Liability" : "Edit Asset / Liability", "Record an additional asset or liability. Linked Finance balances are calculated automatically.")}<form onSubmit={savePosition}><div style={styles.formGrid}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Type</span><select style={styles.input} value={positionType} onChange={(e) => setPositionType(e.target.value as "Asset" | "Liability")}><option>Asset</option><option>Liability</option></select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Name</span><input style={styles.input} value={positionName} onChange={(e) => setPositionName(e.target.value)} placeholder="e.g. Car, Property, Car Loan" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Category</span><select style={styles.input} value={positionCategory} onChange={(e) => setPositionCategory(e.target.value)}>{(positionType === "Asset" ? ["Property", "Vehicle", "Investment", "Other"] : ["Car Loan", "Personal Loan", "Credit Card", "Other"]).map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Current Value (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={positionValue} onChange={(e) => setPositionValue(e.target.value)} placeholder="0.00" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Owner</span><select style={styles.input} value={positionOwner} onChange={(e) => setPositionOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+          <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={positionRemark} onChange={(e) => setPositionRemark(e.target.value)} placeholder="Optional" /></label>
+        </div><div style={{ display: "flex", gap: 8, marginTop: 20 }}><button type="submit" style={styles.submit}>Save Record</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div></form></>}
       </div>
     </div>}
   </main>;
