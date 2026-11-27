@@ -303,7 +303,7 @@ export default function FinancePage() {
             adjustmentValue: Number(item.adjustmentValue ?? 0),
             adjustmentAmount: Number(item.adjustmentAmount ?? 0),
             balanceAfterRecord: oldBalance,
-            legacySnapshot: item.legacySnapshot ?? (item.balanceAfterRecord === undefined),
+            legacySnapshot: Boolean(item.legacySnapshot ?? (item.balanceAfterRecord === undefined)),
             remark: String(item.remark ?? ""),
           };
         }));
