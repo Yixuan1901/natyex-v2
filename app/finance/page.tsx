@@ -98,16 +98,6 @@ const defaultFixedExpenses: FixedExpense[] = [
   { id: "dad", name: "Dad", amount: "", account: "" },
 ];
 
-const overviewItems = [
-  { label: "Monthly Balance", note: "Income − Expenses" },
-  { label: "Income", note: "This month" },
-  { label: "Expenses", note: "This month" },
-  { label: "Total Savings", note: "Combined savings" },
-  { label: "EPF", note: "Fer + Yi Xuan" },
-  { label: "Home Loan Balance", note: "Outstanding balance" },
-  { label: "Net Worth", note: "Assets − Liabilities" },
-];
-
 const sectionDetails = {
   "Assets & Liabilities": { description: "Keep track of assets, liabilities and the overall financial position.", details: ["Assets", "Liabilities", "Overall Financial Position", "Net Worth"] },
 };
@@ -189,6 +179,7 @@ export default function FinancePage() {
   const [editingPositionId, setEditingPositionId] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
+  const [filterAccount, setFilterAccount] = useState("All Accounts");
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -205,7 +196,6 @@ export default function FinancePage() {
 
   const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
   const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
-  const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
 
   const [budgetCategory, setBudgetCategory] = useState("");
   const [budgetAmount, setBudgetAmount] = useState("");
@@ -367,6 +357,23 @@ export default function FinancePage() {
     return result;
   }, { income: 0, expenses: 0 }), [visibleTransactions]);
 
+  const accountFilteredTransactions = useMemo(() => visibleTransactions.filter((item) => {
+    if (filterAccount === "All Accounts") return true;
+    if (item.type === "Transfer") return item.fromAccount === filterAccount || item.toAccount === filterAccount;
+    return item.account === filterAccount;
+  }), [visibleTransactions, filterAccount]);
+
+  const transactionTabTotals = useMemo(() => accountFilteredTransactions.reduce((result, item) => {
+    if (item.type === "Income") result.income += item.amount;
+    if (item.type === "Expense") result.expenses += item.amount;
+    return result;
+  }, { income: 0, expenses: 0 }), [accountFilteredTransactions]);
+
+  const protectedSavingsTotal = goals.reduce((sum, item) => sum + Math.max(0, Number(item.saved) || 0), 0);
+  const unpaidFixedExpensesTotal = fixedExpenses
+    .filter((item) => !transactions.some((transaction) => transaction.date.startsWith(filterMonth) && transaction.fixedItemId === item.id))
+    .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+
   const monthlyBudgets = useMemo(() => budgets.filter((item) => item.month === filterMonth), [budgets, filterMonth]);
   const expenseBreakdown = useMemo(() => {
     const result: Record<string, number> = {};
@@ -400,6 +407,7 @@ export default function FinancePage() {
   const manualAssetTotal = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
   const manualLiabilityTotal = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
   const netWorth = linkedAccountAssets + linkedFixedDepositAssets + combinedEpfBalance + manualAssetTotal - homeLoanBalance - manualLiabilityTotal;
+  const availableToSpend = linkedAccountAssets + linkedFixedDepositAssets - protectedSavingsTotal - unpaidFixedExpensesTotal;
 
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
@@ -422,7 +430,7 @@ export default function FinancePage() {
     const updated: Transaction = {
       id: editingTransactionId ?? Date.now(), date, type: transactionType, amount: numericAmount,
       category: transactionType === "Expense" ? category : transactionType === "Income" ? category.trim() || "Income" : "Transfer",
-      paidBy, belongsTo, account: transactionType === "Transfer" ? "" : account,
+      paidBy: existing?.paidBy || "—", belongsTo, account: transactionType === "Transfer" ? "" : account,
       fromAccount: transactionType === "Transfer" ? fromAccount : undefined,
       toAccount: transactionType === "Transfer" ? toAccount : undefined,
       remark: remark.trim(), fixedItemId: existing?.fixedItemId,
@@ -435,7 +443,7 @@ export default function FinancePage() {
   function editTransaction(item: Transaction) {
     setEditingTransactionId(item.id); setTransactionType(item.type); setDate(item.date);
     setAmount(String(item.amount)); setCategory(item.category === "Transfer" ? "" : item.category);
-    setPaidBy(item.paidBy); setBelongsTo(item.belongsTo); setAccount(item.account || "");
+    setPaidBy(item.paidBy || "—"); setBelongsTo(item.belongsTo); setAccount(item.account || "");
     setFromAccount(item.fromAccount || ""); setToAccount(item.toAccount || "");
     setRemark(item.remark || ""); setIsFormOpen(true);
   }
@@ -459,7 +467,7 @@ export default function FinancePage() {
     if (invalid) { alert(`Please check the date, amount and account for ${invalid.name}.`); return; }
     const newItems = selected.filter((item) => !alreadyAdded.has(item.id)).map((item, index): Transaction => ({
       id: Date.now() + index, date: fixedPaymentDates[item.id] || `${filterMonth}-01`,
-      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: fixedPaidBy,
+      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: "—",
       belongsTo: "NATYEX", account: item.account, remark: "Monthly fixed expense", fixedItemId: item.id,
     }));
     if (!newItems.length) { alert("The selected fixed expenses have already been added for this month."); return; }
@@ -761,30 +769,24 @@ export default function FinancePage() {
   }, [homeLoan.currentBalance, homeLoan.interestRate, homeLoan.monthlyRepayment, simExtraPayment, simStartDate]);
 
   function renderOverview() {
-    const values = [
-      `RM ${money(totals.income - totals.expenses)}`,
-      `RM ${money(totals.income)}`,
-      `RM ${money(totals.expenses)}`,
-      `RM ${money(totalSavings + totalFDPrincipal)}`,
-      `RM ${money(combinedEpfBalance)}`,
-      homeLoan.bank ? `RM ${money(homeLoanBalance)}` : "—",
-      `RM ${money(netWorth)}`,
-    ];
     return <>
       <div style={styles.section}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <h2 style={styles.heading}>Combined Financial Overview</h2>
+          <h2 style={styles.heading}>Financial Overview</h2>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
-        <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
-        <p style={{ ...styles.muted, marginTop: 12 }}>Net Worth is calculated from account balances, fixed deposits, EPF, manual assets, Home Loan and other manual liabilities.</p>
-      </div>
-      <div style={styles.section}>
-        <h2 style={styles.heading}>Monthly Summary</h2>
         <div style={styles.metricGrid}>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div></div>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div></div>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Monthly Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div><div style={styles.muted}>Income − Expenses</div></article>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div><div style={styles.muted}>This month</div></article>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div><div style={styles.muted}>This month</div></article>
+        </div>
+      </div>
+      <div style={{ ...styles.panel, marginTop: 16, border: "1px solid #dce7df", background: "#f7faf7" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+          <div><div style={styles.metricLabel}>AVAILABLE TO SPEND</div><div style={{ ...styles.metricValue, fontSize: 30, color: availableToSpend >= 0 ? "#526d61" : "#a56c62", marginTop: 8 }}>RM {money(availableToSpend)}</div><p style={{ ...styles.muted, margin: "6px 0 0" }}>Cash, bank and fixed deposits after protecting savings and unpaid fixed expenses.</p></div>
+          <div style={{ minWidth: 230, flex: "0 1 330px" }}>
+            {[ ["Cash + Bank", linkedAccountAssets], ["Fixed Deposits", linkedFixedDepositAssets], ["Protected Savings Goals", -protectedSavingsTotal], ["Unpaid Fixed Expenses", -unpaidFixedExpensesTotal] ].map(([label, value]) => <div key={String(label)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", borderBottom: "1px solid #e5ece6", fontSize: 12 }}><span style={styles.muted}>{label}</span><strong>RM {money(Number(value))}</strong></div>)}
+          </div>
         </div>
       </div>
     </>;
@@ -794,17 +796,20 @@ export default function FinancePage() {
     return <>
       <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {visibleTransactions.length} records</p></div>
-          <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10 }}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          </div>
         </div>
-        <div style={styles.metricGrid}>{[["Income", totals.income], ["Expenses", totals.expenses], ["Balance", totals.income - totals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
+        <div style={styles.metricGrid}>{[["Income", transactionTabTotals.income], ["Expenses", transactionTabTotals.expenses], ["Balance", transactionTabTotals.income - transactionTabTotals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
-          <table style={{ ...styles.table, minWidth: 850 }}>
-            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
-            <tbody>{visibleTransactions.length === 0 ? <tr><td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions recorded for this month.</td></tr> :
-              visibleTransactions.map((item) => <tr key={item.id}>
+          <table style={{ ...styles.table, minWidth: 760 }}>
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this month and account.</td></tr> :
+              accountFilteredTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
-                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.paidBy}</td><td style={styles.td}>{item.belongsTo}</td>
+                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.belongsTo}</td>
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
                 <td style={styles.td}>{item.remark || "—"}</td>
                 <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
@@ -838,7 +843,6 @@ export default function FinancePage() {
           })}
         </div></div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginTop: 15 }}>
-          <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div><p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length}</p><strong style={{ fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong></div><button type="button" style={styles.submit} onClick={addSelectedFixedExpenses}>Add Selected</button></div>
         </div>
       </div>
@@ -1312,7 +1316,6 @@ export default function FinancePage() {
               <label style={styles.field}><span style={styles.fieldLabel}>From Account</span><select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required><option value="">Choose source account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label style={styles.field}><span style={styles.fieldLabel}>To Account</span><select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required><option value="">Choose destination account</option>{accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
             </> : <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>}
-            <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={paidBy} onChange={(e) => setPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
             <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
             <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" /></label>
           </div>
