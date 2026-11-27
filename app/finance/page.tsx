@@ -7,7 +7,7 @@ type TransactionType = "Income" | "Expense" | "Transfer";
 type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Accounts & Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
 type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
 type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
-type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | null;
+type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | null;
 
 type Transaction = {
   id: number; date: string; type: TransactionType; amount: number; category: string;
@@ -23,9 +23,27 @@ type EPFEntry = {
   id: number;
   date: string;
   member: "Yi Xuan" | "Fer";
-  employeeContribution: number;
-  employerContribution: number;
+  totalContribution: number;
   totalBalance: number;
+  remark: string;
+};
+type HomeLoan = {
+  bank: string;
+  loanStartDate: string;
+  originalAmount: number;
+  interestRate: number;
+  monthlyRepayment: number;
+  currentBalance: number;
+  balanceDate: string;
+  extraMonthlyPayment: number;
+  remark: string;
+};
+type Repayment = {
+  id: number;
+  date: string;
+  amount: number;
+  principal: number;
+  interest: number;
   remark: string;
 };
 
@@ -38,6 +56,8 @@ const STORAGE = {
   goals: "natyex-finance-savings-goals",
   fixedDeposits: "natyex-finance-fixed-deposits",
   epf: "natyex-finance-epf",
+  homeLoan: "natyex-finance-home-loan",
+  repayments: "natyex-finance-home-loan-repayments",
 };
 
 const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
@@ -80,12 +100,22 @@ const overviewItems = [
 ];
 
 const sectionDetails = {
-  "Home Loan": { description: "Track the home loan balance, repayments and projections.", details: ["Loan Balance", "Repayment Records", "Home Loan Simulator"] },
   "Assets & Liabilities": { description: "Keep track of assets, liabilities and the overall financial position.", details: ["Assets", "Liabilities", "Overall Financial Position", "Net Worth"] },
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const emptyBalances = () => Object.fromEntries(accounts.map((name) => [name, 0])) as Record<string, number>;
+const defaultLoan: HomeLoan = {
+  bank: "",
+  loanStartDate: "",
+  originalAmount: 0,
+  interestRate: 0,
+  monthlyRepayment: 0,
+  currentBalance: 0,
+  balanceDate: "",
+  extraMonthlyPayment: 0,
+  remark: "",
+};
 
 const styles: Record<string, CSSProperties> = {
   page: { width: "min(1100px, 92%)", margin: "0 auto", padding: "32px 0 60px", color: "#34433e" },
@@ -138,6 +168,8 @@ export default function FinancePage() {
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [fixedDeposits, setFixedDeposits] = useState<FixedDeposit[]>([]);
   const [epfRecords, setEpfRecords] = useState<EPFEntry[]>([]);
+  const [homeLoan, setHomeLoan] = useState<HomeLoan>(defaultLoan);
+  const [repayments, setRepayments] = useState<Repayment[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
 
@@ -187,15 +219,34 @@ export default function FinancePage() {
   const [fdRemark, setFdRemark] = useState("");
   const [editingFdId, setEditingFdId] = useState<number | null>(null);
 
-  // EPF form state
+  // Simplified EPF form
   const [epfDate, setEpfDate] = useState(today());
   const [epfMember, setEpfMember] = useState<"Yi Xuan" | "Fer">("Yi Xuan");
-  const [epfEmployeeContribution, setEpfEmployeeContribution] = useState("");
-  const [epfEmployerContribution, setEpfEmployerContribution] = useState("");
+  const [epfTotalContribution, setEpfTotalContribution] = useState("");
   const [epfTotalBalance, setEpfTotalBalance] = useState("");
   const [epfRemark, setEpfRemark] = useState("");
   const [editingEpfId, setEditingEpfId] = useState<number | null>(null);
 
+  // Home Loan forms
+  const [loanBank, setLoanBank] = useState("");
+  const [loanStartDate, setLoanStartDate] = useState("");
+  const [loanOriginalAmount, setLoanOriginalAmount] = useState("");
+  const [loanInterestRate, setLoanInterestRate] = useState("");
+  const [loanMonthlyRepayment, setLoanMonthlyRepayment] = useState("");
+  const [loanCurrentBalance, setLoanCurrentBalance] = useState("");
+  const [loanBalanceDate, setLoanBalanceDate] = useState(today());
+  const [loanExtraPayment, setLoanExtraPayment] = useState("");
+  const [loanRemark, setLoanRemark] = useState("");
+
+  const [repaymentDate, setRepaymentDate] = useState(today());
+  const [repaymentAmount, setRepaymentAmount] = useState("");
+  const [repaymentPrincipal, setRepaymentPrincipal] = useState("");
+  const [repaymentInterest, setRepaymentInterest] = useState("");
+  const [repaymentRemark, setRepaymentRemark] = useState("");
+  const [editingRepaymentId, setEditingRepaymentId] = useState<number | null>(null);
+
+  const [simExtraPayment, setSimExtraPayment] = useState("350");
+  const [simStartDate, setSimStartDate] = useState(today());
   const [editModal, setEditModal] = useState<EditModal>(null);
 
   useEffect(() => {
@@ -209,6 +260,8 @@ export default function FinancePage() {
       const savedGoals = read(STORAGE.goals);
       const savedFDs = read(STORAGE.fixedDeposits);
       const savedEPF = read(STORAGE.epf);
+      const savedLoan = read(STORAGE.homeLoan);
+      const savedRepayments = read(STORAGE.repayments);
 
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
       if (savedFixedExpenses) {
@@ -220,7 +273,21 @@ export default function FinancePage() {
       if (savedSavings) setSavings(JSON.parse(savedSavings));
       if (savedGoals) setGoals(JSON.parse(savedGoals));
       if (savedFDs) setFixedDeposits(JSON.parse(savedFDs));
-      if (savedEPF) setEpfRecords(JSON.parse(savedEPF));
+
+      if (savedEPF) {
+        const parsed = JSON.parse(savedEPF) as Array<Record<string, unknown>>;
+        setEpfRecords(parsed.map((item) => ({
+          id: Number(item.id),
+          date: String(item.date ?? ""),
+          member: item.member === "Fer" ? "Fer" : "Yi Xuan",
+          totalContribution: Number(item.totalContribution ?? (Number(item.employeeContribution ?? 0) + Number(item.employerContribution ?? 0))),
+          totalBalance: Number(item.totalBalance ?? 0),
+          remark: String(item.remark ?? ""),
+        })));
+      }
+
+      if (savedLoan) setHomeLoan({ ...defaultLoan, ...JSON.parse(savedLoan) });
+      if (savedRepayments) setRepayments(JSON.parse(savedRepayments));
     } catch {
       console.error("Unable to load Finance data.");
     }
@@ -238,10 +305,12 @@ export default function FinancePage() {
       localStorage.setItem(STORAGE.goals, JSON.stringify(goals));
       localStorage.setItem(STORAGE.fixedDeposits, JSON.stringify(fixedDeposits));
       localStorage.setItem(STORAGE.epf, JSON.stringify(epfRecords));
+      localStorage.setItem(STORAGE.homeLoan, JSON.stringify(homeLoan));
+      localStorage.setItem(STORAGE.repayments, JSON.stringify(repayments));
     } catch {
       console.error("Unable to save Finance data.");
     }
-  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, loaded]);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, homeLoan, repayments, loaded]);
 
   const visibleTransactions = useMemo(
     () => transactions.filter((item) => item.date.startsWith(filterMonth))
@@ -282,8 +351,8 @@ export default function FinancePage() {
   }, [epfRecords]);
 
   const combinedEpfBalance = (latestEpfByMember["Yi Xuan"]?.totalBalance ?? 0) + (latestEpfByMember.Fer?.totalBalance ?? 0);
-  const totalEmployeeContributions = epfRecords.reduce((sum, item) => sum + item.employeeContribution, 0);
-  const totalEmployerContributions = epfRecords.reduce((sum, item) => sum + item.employerContribution, 0);
+  const totalEpfContributions = epfRecords.reduce((sum, item) => sum + item.totalContribution, 0);
+  const homeLoanBalance = homeLoan.currentBalance;
 
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
@@ -469,41 +538,26 @@ export default function FinancePage() {
     if (editingFdId === id) { resetFDForm(); setEditModal(null); }
   }
 
-  // EPF
+  // EPF: legacy employee + employer values are combined when loading old records.
   function resetEpfForm() {
     setEditingEpfId(null);
     setEpfDate(today());
     setEpfMember("Yi Xuan");
-    setEpfEmployeeContribution("");
-    setEpfEmployerContribution("");
+    setEpfTotalContribution("");
     setEpfTotalBalance("");
     setEpfRemark("");
   }
 
   function saveEpf(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const employee = Number(epfEmployeeContribution || 0);
-    const employer = Number(epfEmployerContribution || 0);
+    const contribution = Number(epfTotalContribution || 0);
     const balance = Number(epfTotalBalance);
-
-    if (!epfDate || !Number.isFinite(employee) || employee < 0 ||
-      !Number.isFinite(employer) || employer < 0 ||
-      !Number.isFinite(balance) || balance < 0) return;
-
+    if (!epfDate || !Number.isFinite(contribution) || contribution < 0 || !Number.isFinite(balance) || balance < 0) return;
     const entry: EPFEntry = {
-      id: editingEpfId ?? Date.now(),
-      date: epfDate,
-      member: epfMember,
-      employeeContribution: employee,
-      employerContribution: employer,
-      totalBalance: balance,
-      remark: epfRemark.trim(),
+      id: editingEpfId ?? Date.now(), date: epfDate, member: epfMember,
+      totalContribution: contribution, totalBalance: balance, remark: epfRemark.trim(),
     };
-
-    setEpfRecords((current) => editingEpfId === null
-      ? [entry, ...current]
-      : current.map((item) => item.id === editingEpfId ? entry : item));
-
+    setEpfRecords((current) => editingEpfId === null ? [entry, ...current] : current.map((item) => item.id === editingEpfId ? entry : item));
     resetEpfForm();
     setEditModal(null);
   }
@@ -512,8 +566,7 @@ export default function FinancePage() {
     setEditingEpfId(item.id);
     setEpfDate(item.date);
     setEpfMember(item.member);
-    setEpfEmployeeContribution(String(item.employeeContribution));
-    setEpfEmployerContribution(String(item.employerContribution));
+    setEpfTotalContribution(String(item.totalContribution));
     setEpfTotalBalance(String(item.totalBalance));
     setEpfRemark(item.remark || "");
     setEditModal("epf");
@@ -522,10 +575,89 @@ export default function FinancePage() {
   function deleteEpf(id: number) {
     if (!window.confirm("Delete this EPF record?")) return;
     setEpfRecords((current) => current.filter((item) => item.id !== id));
-    if (editingEpfId === id) {
-      resetEpfForm();
-      setEditModal(null);
-    }
+    if (editingEpfId === id) { resetEpfForm(); setEditModal(null); }
+  }
+
+  // Home Loan
+  function resetLoanForm() {
+    setLoanBank(homeLoan.bank);
+    setLoanStartDate(homeLoan.loanStartDate);
+    setLoanOriginalAmount(String(homeLoan.originalAmount || ""));
+    setLoanInterestRate(String(homeLoan.interestRate || ""));
+    setLoanMonthlyRepayment(String(homeLoan.monthlyRepayment || ""));
+    setLoanCurrentBalance(String(homeLoan.currentBalance || ""));
+    setLoanBalanceDate(homeLoan.balanceDate || today());
+    setLoanExtraPayment(String(homeLoan.extraMonthlyPayment || ""));
+    setLoanRemark(homeLoan.remark || "");
+  }
+
+  function saveLoan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const original = Number(loanOriginalAmount);
+    const rate = Number(loanInterestRate);
+    const monthly = Number(loanMonthlyRepayment);
+    const balance = Number(loanCurrentBalance);
+    const extra = Number(loanExtraPayment || 0);
+    if (!loanBank.trim() || !loanBalanceDate || !Number.isFinite(original) || original < 0 ||
+      !Number.isFinite(rate) || rate < 0 || !Number.isFinite(monthly) || monthly < 0 ||
+      !Number.isFinite(balance) || balance < 0 || !Number.isFinite(extra) || extra < 0) return;
+
+    setHomeLoan({
+      bank: loanBank.trim(), loanStartDate: loanStartDate, originalAmount: original,
+      interestRate: rate, monthlyRepayment: monthly, currentBalance: balance,
+      balanceDate: loanBalanceDate, extraMonthlyPayment: extra, remark: loanRemark.trim(),
+    });
+    setEditModal(null);
+  }
+
+  function editLoan() {
+    resetLoanForm();
+    setEditModal("loan");
+  }
+
+  function resetRepaymentForm() {
+    setEditingRepaymentId(null);
+    setRepaymentDate(today());
+    setRepaymentAmount("");
+    setRepaymentPrincipal("");
+    setRepaymentInterest("");
+    setRepaymentRemark("");
+  }
+
+  function saveRepayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const total = Number(repaymentAmount);
+    const principal = Number(repaymentPrincipal || 0);
+    const interest = Number(repaymentInterest || 0);
+    if (!repaymentDate || !Number.isFinite(total) || total <= 0 ||
+      !Number.isFinite(principal) || principal < 0 ||
+      !Number.isFinite(interest) || interest < 0) return;
+
+    const item: Repayment = {
+      id: editingRepaymentId ?? Date.now(), date: repaymentDate, amount: total,
+      principal, interest, remark: repaymentRemark.trim(),
+    };
+    setRepayments((current) => editingRepaymentId === null
+      ? [item, ...current]
+      : current.map((record) => record.id === editingRepaymentId ? item : record));
+    resetRepaymentForm();
+    setEditModal(null);
+  }
+
+  function editRepayment(item: Repayment) {
+    setEditingRepaymentId(item.id);
+    setRepaymentDate(item.date);
+    setRepaymentAmount(String(item.amount));
+    setRepaymentPrincipal(String(item.principal));
+    setRepaymentInterest(String(item.interest));
+    setRepaymentRemark(item.remark || "");
+    setEditModal("repayment");
+  }
+
+  function deleteRepayment(id: number) {
+    if (!window.confirm("Delete this repayment record?")) return;
+    setRepayments((current) => current.filter((item) => item.id !== id));
+    if (editingRepaymentId === id) { resetRepaymentForm(); setEditModal(null); }
   }
 
   function closeEditModal() {
@@ -534,12 +666,50 @@ export default function FinancePage() {
     if (editModal === "goal") resetGoalForm();
     if (editModal === "fd") resetFDForm();
     if (editModal === "epf") resetEpfForm();
+    if (editModal === "repayment") resetRepaymentForm();
     if (editModal === "balance") { setEditingBalance(null); setBalanceInput(""); }
     setEditModal(null);
   }
 
   const alreadyAddedFixedIds = new Set(transactions.filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId).map((item) => item.fixedItemId));
   const selectedFixedTotal = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+
+  // Simulator: monthly amortisation estimate based on the current outstanding balance.
+  const simulation = useMemo(() => {
+    const balance = homeLoan.currentBalance;
+    const annualRate = homeLoan.interestRate;
+    const regularPayment = homeLoan.monthlyRepayment;
+    const extra = Math.max(0, Number(simExtraPayment) || 0);
+    const monthlyRate = annualRate / 100 / 12;
+
+    const calculate = (additional: number) => {
+      if (balance <= 0 || regularPayment <= 0) return { months: 0, interest: 0, payoffDate: "—" };
+      let remaining = balance;
+      let months = 0;
+      let interestTotal = 0;
+      const payment = regularPayment + additional;
+      while (remaining > 0.01 && months < 1200) {
+        const interest = remaining * monthlyRate;
+        interestTotal += interest;
+        const principalPaid = payment - interest;
+        if (principalPaid <= 0) return { months: 0, interest: 0, payoffDate: "Payment too low" };
+        remaining -= Math.min(remaining, principalPaid);
+        months += 1;
+      }
+      const date = new Date(`${simStartDate}T00:00:00`);
+      date.setMonth(date.getMonth() + months);
+      return { months, interest: interestTotal, payoffDate: months ? date.toLocaleDateString("en-MY", { month: "short", year: "numeric" }) : "—" };
+    };
+
+    const standard = calculate(0);
+    const withExtra = calculate(extra);
+    return {
+      standard,
+      withExtra,
+      monthsSaved: standard.months && withExtra.months ? Math.max(0, standard.months - withExtra.months) : 0,
+      interestSaved: Math.max(0, standard.interest - withExtra.interest),
+    };
+  }, [homeLoan.currentBalance, homeLoan.interestRate, homeLoan.monthlyRepayment, simExtraPayment, simStartDate]);
 
   function renderOverview() {
     const values = [
@@ -548,7 +718,7 @@ export default function FinancePage() {
       `RM ${money(totals.expenses)}`,
       `RM ${money(totalSavings + totalFDPrincipal)}`,
       `RM ${money(combinedEpfBalance)}`,
-      "—",
+      homeLoan.bank ? `RM ${money(homeLoanBalance)}` : "—",
       "—",
     ];
     return <>
@@ -558,7 +728,7 @@ export default function FinancePage() {
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
-        <p style={{ ...styles.muted, marginTop: 12 }}>EPF is connected. Home Loan and Net Worth figures will be connected when their respective sections are implemented.</p>
+        <p style={{ ...styles.muted, marginTop: 12 }}>Home Loan Balance is connected to your latest manually updated loan balance. Net Worth will be connected when Assets & Liabilities is implemented.</p>
       </div>
       <div style={styles.section}>
         <h2 style={styles.heading}>Monthly Summary</h2>
@@ -866,33 +1036,11 @@ export default function FinancePage() {
   function epfForm(isModal = false) {
     return <form onSubmit={saveEpf}>
       <div style={styles.formGrid}>
-        <label style={styles.field}>
-          <span style={styles.fieldLabel}>Record Date</span>
-          <input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required />
-        </label>
-        <label style={styles.field}>
-          <span style={styles.fieldLabel}>Member</span>
-          <select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}>
-            <option value="Yi Xuan">Yi Xuan</option>
-            <option value="Fer">Fer</option>
-          </select>
-        </label>
-        <label style={styles.field}>
-          <span style={styles.fieldLabel}>Employee Contribution (RM)</span>
-          <input style={styles.input} type="number" min="0" step="0.01" value={epfEmployeeContribution} onChange={(e) => setEpfEmployeeContribution(e.target.value)} placeholder="0.00" />
-        </label>
-        <label style={styles.field}>
-          <span style={styles.fieldLabel}>Employer Contribution (RM)</span>
-          <input style={styles.input} type="number" min="0" step="0.01" value={epfEmployerContribution} onChange={(e) => setEpfEmployerContribution(e.target.value)} placeholder="0.00" />
-        </label>
-        <label style={styles.field}>
-          <span style={styles.fieldLabel}>Total EPF Balance (RM)</span>
-          <input style={styles.input} type="number" min="0" step="0.01" value={epfTotalBalance} onChange={(e) => setEpfTotalBalance(e.target.value)} placeholder="Enter current balance" required />
-        </label>
-        <label style={{ ...styles.field, gridColumn: "1 / -1" }}>
-          <span style={styles.fieldLabel}>Remark</span>
-          <input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" />
-        </label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Record Date</span><input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Member</span><select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Total Contribution (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfTotalContribution} onChange={(e) => setEpfTotalContribution(e.target.value)} placeholder="Personal + employer contribution" /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Total EPF Balance (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfTotalBalance} onChange={(e) => setEpfTotalBalance(e.target.value)} placeholder="Enter current balance" required /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" /></label>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
         <button type="submit" style={styles.submit}>{isModal ? "Save Changes" : "Add EPF Record"}</button>
@@ -903,13 +1051,11 @@ export default function FinancePage() {
 
   function renderEPF() {
     const sortedRecords = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-    const memberRecords = (member: "Yi Xuan" | "Fer") => sortedRecords.filter((item) => item.member === member);
     return <div style={styles.panel}>
       <div style={{ marginBottom: 16 }}>
         <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>EPF Savings</h3>
-        <p style={{ ...styles.muted, margin: 0 }}>Keep monthly EPF contribution records and update each member's total balance.</p>
+        <p style={{ ...styles.muted, margin: 0 }}>Record each member's monthly total contribution and update their total EPF balance.</p>
       </div>
-
       <div style={styles.metricGrid}>
         {(["Yi Xuan", "Fer"] as const).map((member) => (
           <article key={member} style={styles.metricCard}>
@@ -928,8 +1074,7 @@ export default function FinancePage() {
       <div style={{ marginTop: 20, padding: 15, background: "#f7f8f5", borderRadius: 11 }}>
         <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: "#526d61" }}>Contribution History Summary</div>
         <div style={styles.metricGrid}>
-          <div><div style={styles.metricLabel}>Employee Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEmployeeContributions)}</strong></div>
-          <div><div style={styles.metricLabel}>Employer Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEmployerContributions)}</strong></div>
+          <div><div style={styles.metricLabel}>Total Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEpfContributions)}</strong></div>
           <div><div style={styles.metricLabel}>Total Records</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>{epfRecords.length}</strong></div>
         </div>
       </div>
@@ -945,17 +1090,14 @@ export default function FinancePage() {
           <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No EPF records yet. Add the first record above.</p>
         ) : (
           <div style={styles.tableWrap}>
-            <table style={{ ...styles.table, minWidth: 950 }}>
-              <thead>
-                <tr>{["Record Date", "Member", "Employee Contribution (RM)", "Employer Contribution (RM)", "Total Balance (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr>
-              </thead>
+            <table style={{ ...styles.table, minWidth: 760 }}>
+              <thead><tr>{["Record Date", "Member", "Total Contribution (RM)", "Total Balance (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
               <tbody>
                 {sortedRecords.map((item) => (
                   <tr key={item.id}>
                     <td style={styles.td}>{item.date}</td>
                     <td style={styles.td}>{item.member}</td>
-                    <td style={styles.td}>{money(item.employeeContribution)}</td>
-                    <td style={styles.td}>{money(item.employerContribution)}</td>
+                    <td style={styles.td}>{money(item.totalContribution)}</td>
                     <td style={{ ...styles.td, fontWeight: 700 }}>{money(item.totalBalance)}</td>
                     <td style={styles.td}>{item.remark || "—"}</td>
                     <td style={styles.td}>
@@ -973,12 +1115,121 @@ export default function FinancePage() {
       </div>
 
       <p style={{ ...styles.muted, marginTop: 16 }}>
-        Total EPF Balance is a manually entered balance snapshot for each record date. Contributions are recorded separately and are not automatically added to the balance. EPF records do not change transactions or bank account balances.
+        Total Contribution combines the employee and employer contributions. Total EPF Balance is a manually entered balance snapshot. EPF records do not change transactions or bank account balances.
       </p>
     </div>;
   }
 
-  function renderPlaceholder(tab: "Home Loan" | "Assets & Liabilities") {
+  function loanForm() {
+    return <form onSubmit={saveLoan}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Bank</span><input style={styles.input} value={loanBank} onChange={(e) => setLoanBank(e.target.value)} placeholder="e.g. Maybank" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Loan Start Date</span><input style={styles.input} type="date" value={loanStartDate} onChange={(e) => setLoanStartDate(e.target.value)} /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Original Loan Amount (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanOriginalAmount} onChange={(e) => setLoanOriginalAmount(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Current Interest Rate (% p.a.)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanInterestRate} onChange={(e) => setLoanInterestRate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Monthly Repayment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanMonthlyRepayment} onChange={(e) => setLoanMonthlyRepayment(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Current Outstanding Balance (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanCurrentBalance} onChange={(e) => setLoanCurrentBalance(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Balance As At</span><input style={styles.input} type="date" value={loanBalanceDate} onChange={(e) => setLoanBalanceDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Extra Monthly Payment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanExtraPayment} onChange={(e) => setLoanExtraPayment(e.target.value)} placeholder="Optional" /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={loanRemark} onChange={(e) => setLoanRemark(e.target.value)} placeholder="Optional notes, e.g. Full flexi loan" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 16 }}><button type="submit" style={styles.submit}>Save Loan Details</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+    </form>;
+  }
+
+  function repaymentForm() {
+    return <form onSubmit={saveRepayment}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Payment Date</span><input style={styles.input} type="date" value={repaymentDate} onChange={(e) => setRepaymentDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Total Payment (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={repaymentAmount} onChange={(e) => setRepaymentAmount(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Principal Paid (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={repaymentPrincipal} onChange={(e) => setRepaymentPrincipal(e.target.value)} placeholder="Optional" /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Interest Paid (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={repaymentInterest} onChange={(e) => setRepaymentInterest(e.target.value)} placeholder="Optional" /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={repaymentRemark} onChange={(e) => setRepaymentRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{editingRepaymentId === null ? "Add Repayment" : "Save Changes"}</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderHomeLoan() {
+    const sortedRepayments = repayments.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const repaymentTotal = repayments.reduce((sum, item) => sum + item.amount, 0);
+    const principalTotal = repayments.reduce((sum, item) => sum + item.principal, 0);
+    const interestTotal = repayments.reduce((sum, item) => sum + item.interest, 0);
+
+    return <>
+      <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
+          <div><h3 style={{ fontSize: 16, margin: "0 0 5px" }}>Home Loan Tracking</h3><p style={{ ...styles.muted, margin: 0 }}>Track your mortgage details and manually update the outstanding balance.</p></div>
+          <button type="button" style={styles.submit} onClick={editLoan}>{homeLoan.bank ? "Edit Loan Details" : "Set Up Home Loan"}</button>
+        </div>
+
+        {!homeLoan.bank ? (
+          <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No home loan details added yet. Select “Set Up Home Loan” to begin.</p>
+        ) : <>
+          <div style={styles.metricGrid}>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Current Outstanding Balance</div><div style={styles.metricValue}>RM {money(homeLoan.currentBalance)}</div><div style={styles.muted}>As at {homeLoan.balanceDate || "Not specified"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Monthly Repayment</div><div style={styles.metricValue}>RM {money(homeLoan.monthlyRepayment)}</div><div style={styles.muted}>{homeLoan.bank}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Interest Rate</div><div style={styles.metricValue}>{homeLoan.interestRate.toFixed(2)}%</div><div style={styles.muted}>Per annum</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Extra Monthly Payment</div><div style={styles.metricValue}>RM {money(homeLoan.extraMonthlyPayment)}</div><div style={styles.muted}>Additional payment setting</div></article>
+          </div>
+          <div style={{ marginTop: 18, padding: 15, background: "#f7f8f5", borderRadius: 11 }}>
+            <div style={styles.metricGrid}>
+              <div><div style={styles.metricLabel}>Original Loan Amount</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>RM {money(homeLoan.originalAmount)}</strong></div>
+              <div><div style={styles.metricLabel}>Loan Start Date</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>{homeLoan.loanStartDate || "—"}</strong></div>
+              <div><div style={styles.metricLabel}>Total Repayments Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>RM {money(repaymentTotal)}</strong></div>
+            </div>
+            {homeLoan.remark && <p style={{ ...styles.muted, marginBottom: 0, marginTop: 12 }}>Remark: {homeLoan.remark}</p>}
+          </div>
+        </>}
+      </div>
+
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Repayment Records</h3><p style={{ ...styles.muted, margin: 0 }}>Record each monthly repayment separately from Finance transactions.</p></div>
+          <button type="button" style={styles.submit} onClick={() => { resetRepaymentForm(); setEditModal("repayment"); }}>+ Add Repayment</button>
+        </div>
+        <div style={{ ...styles.metricGrid, marginTop: 16 }}>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Total Repayments</div><div style={styles.metricValue}>RM {money(repaymentTotal)}</div></div>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Principal Recorded</div><div style={styles.metricValue}>RM {money(principalTotal)}</div></div>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Interest Recorded</div><div style={styles.metricValue}>RM {money(interestTotal)}</div></div>
+        </div>
+        <div style={{ marginTop: 18 }}>
+          {sortedRepayments.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 22 }}>No repayment records yet.</p> :
+            <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 850 }}>
+              <thead><tr>{["Payment Date", "Total Payment (RM)", "Principal (RM)", "Interest (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+              <tbody>{sortedRepayments.map((item) => <tr key={item.id}>
+                <td style={styles.td}>{item.date}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(item.principal)}</td><td style={styles.td}>{money(item.interest)}</td><td style={styles.td}>{item.remark || "—"}</td>
+                <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editRepayment(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteRepayment(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td>
+              </tr>)}</tbody>
+            </table></div>}
+        </div>
+      </div>
+
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Home Loan Simulator</h3>
+        <p style={{ ...styles.muted, margin: "0 0 18px" }}>Estimate how additional monthly payments may affect your repayment period and interest. This simulation does not change your actual loan records.</p>
+        {!homeLoan.bank || homeLoan.currentBalance <= 0 || homeLoan.monthlyRepayment <= 0 ? (
+          <p style={{ ...styles.muted, padding: 16, textAlign: "center" }}>Enter your loan details and current outstanding balance to use the simulator.</p>
+        ) : <>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Additional Monthly Payment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={simExtraPayment} onChange={(e) => setSimExtraPayment(e.target.value)} /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Simulation Start Date</span><input style={styles.input} type="date" value={simStartDate} onChange={(e) => setSimStartDate(e.target.value)} /></label>
+          </div>
+          <div style={{ ...styles.metricGrid, marginTop: 18 }}>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Payoff · Current Payment</div><div style={styles.metricValue}>{simulation.standard.payoffDate}</div><div style={styles.muted}>{simulation.standard.months ? `${simulation.standard.months} months` : "Unable to calculate"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Payoff · With Extra</div><div style={styles.metricValue}>{simulation.withExtra.payoffDate}</div><div style={styles.muted}>{simulation.withExtra.months ? `${simulation.withExtra.months} months` : "Unable to calculate"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Time Saved</div><div style={styles.metricValue}>{simulation.monthsSaved} months</div><div style={styles.muted}>Compared with regular repayment</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Interest Saved</div><div style={styles.metricValue}>RM {money(simulation.interestSaved)}</div><div style={styles.muted}>Estimated difference</div></article>
+          </div>
+          <div style={{ marginTop: 14, padding: 13, background: "#f7f8f5", borderRadius: 10 }}>
+            <p style={{ ...styles.muted, margin: 0 }}>Estimated interest with regular payment: RM {money(simulation.standard.interest)}. With extra payment: RM {money(simulation.withExtra.interest)}. The calculation assumes the current interest rate remains unchanged and does not model bank-specific flexi-loan rules, fees or rate changes.</p>
+          </div>
+        </>}
+      </div>
+    </>;
+  }
+
+  function renderPlaceholder(tab: "Assets & Liabilities") {
     const details = sectionDetails[tab];
     return <div style={styles.panel}><h2 style={{ fontSize: 19, margin: "0 0 8px" }}>{tab}</h2><p style={styles.muted}>{details.description}</p><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 20 }}>{details.details.map((item) => <div key={item} style={{ background: "#f5f7f3", border: "1px solid #e8ece6", borderRadius: 11, padding: 16 }}><div style={{ color: "#526d61", fontSize: 13, fontWeight: 600 }}>{item}</div><p style={{ ...styles.muted, marginBottom: 0 }}>To be implemented in this section.</p></div>)}</div></div>;
   }
@@ -1014,7 +1265,7 @@ export default function FinancePage() {
       {activeTab === "Monthly Budget & Reports" && renderBudget()}
       {activeTab === "Accounts & Savings" && renderAccounts()}
       {activeTab === "EPF Savings" && renderEPF()}
-      {activeTab === "Home Loan" && renderPlaceholder("Home Loan")}
+      {activeTab === "Home Loan" && renderHomeLoan()}
       {activeTab === "Assets & Liabilities" && renderPlaceholder("Assets & Liabilities")}
     </section>
 
@@ -1063,6 +1314,8 @@ export default function FinancePage() {
         {editModal === "goal" && <>{modalHeader("Edit Savings Goal", "Update the target and progress for this goal.")}{goalForm(true)}</>}
         {editModal === "fd" && <>{modalHeader("Edit Fixed Deposit", "Update the details of this fixed deposit.")}{fdForm(true)}</>}
         {editModal === "epf" && <>{modalHeader("Edit EPF Record", "Update this member's EPF record.")}{epfForm(true)}</>}
+        {editModal === "loan" && <>{modalHeader("Home Loan Details", "Update your mortgage information and current outstanding balance.")}{loanForm()}</>}
+        {editModal === "repayment" && <>{modalHeader(editingRepaymentId === null ? "Add Repayment Record" : "Edit Repayment Record", "Record the monthly home loan repayment.")}{repaymentForm()}</>}
       </div>
     </div>}
   </main>;
