@@ -1,128 +1,1356 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 
-const FINANCE_STORAGE_KEYS = [
-  "natyex-finance-transactions",
-  "natyex-finance-fixed-expenses",
-  "natyex-finance-monthly-budgets",
-  "natyex-finance-account-balances",
-  "natyex-finance-savings",
-  "natyex-finance-savings-goals",
-  "natyex-finance-fixed-deposits",
-  "natyex-finance-epf",
-  "natyex-finance-epf-opening-balances",
-  "natyex-finance-home-loan",
-  "natyex-finance-home-loan-repayments",
-  "natyex-finance-manual-assets-liabilities",
-] as const;
+type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
+type TransactionType = "Income" | "Expense" | "Transfer";
+type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Accounts & Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
+type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
+type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
+type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | "asset" | null;
+type ManualPosition = { id: number; type: "Asset" | "Liability"; name: string; category: string; value: number; owner: FinanceView; remark: string };
 
-export default function FinanceBackupPage() {
-  const [storageStatus, setStorageStatus] = useState<"checking" | "ready" | "error">("checking");
-  const [foundCount, setFoundCount] = useState(0);
-  const [totalBytes, setTotalBytes] = useState(0);
-  const [message, setMessage] = useState("");
+type Transaction = {
+  id: number; date: string; type: TransactionType; amount: number; category: string;
+  paidBy: string; belongsTo: FinanceView; account: string; fromAccount?: string;
+  toAccount?: string; remark: string; fixedItemId?: string;
+};
+type FixedExpense = { id: string; name: string; amount: string; account: string };
+type BudgetEntry = { id: number; month: string; category: string; amount: number };
+type SavingsEntry = { id: number; date: string; owner: FinanceView; account: string; amount: number; remark: string };
+type SavingsGoal = { id: number; name: string; target: number; saved: number; deadline: string; remark: string };
+type FixedDeposit = { id: number; bank: string; principal: number; startDate: string; maturityDate: string; rate: number; remark: string };
+type EPFEntry = {
+  id: number;
+  date: string;
+  member: "Yi Xuan" | "Fer";
+  totalContribution: number;
+  adjustmentMode: "rate" | "amount";
+  adjustmentValue: number;
+  adjustmentAmount: number;
+  balanceAfterRecord: number;
+  legacySnapshot?: boolean;
+  remark: string;
+};
+type HomeLoan = {
+  bank: string;
+  loanStartDate: string;
+  originalAmount: number;
+  interestRate: number;
+  monthlyRepayment: number;
+  currentBalance: number;
+  balanceDate: string;
+  extraMonthlyPayment: number;
+  remark: string;
+};
+type Repayment = {
+  id: number;
+  date: string;
+  amount: number;
+  extraPayment: number;
+  balanceAfterPayment: number | null;
+  principal: number;
+  interest: number;
+  remark: string;
+};
+
+const STORAGE = {
+  transactions: "natyex-finance-transactions",
+  fixedExpenses: "natyex-finance-fixed-expenses",
+  budgets: "natyex-finance-monthly-budgets",
+  balances: "natyex-finance-account-balances",
+  savings: "natyex-finance-savings",
+  goals: "natyex-finance-savings-goals",
+  fixedDeposits: "natyex-finance-fixed-deposits",
+  epf: "natyex-finance-epf",
+  epfOpeningBalances: "natyex-finance-epf-opening-balances",
+  homeLoan: "natyex-finance-home-loan",
+  repayments: "natyex-finance-home-loan-repayments",
+  manualPositions: "natyex-finance-manual-assets-liabilities",
+};
+
+const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
+const budgetTabs: BudgetTab[] = ["Monthly Budget", "Monthly Expenses", "Monthly Reports"];
+const accountTabs: AccountTab[] = ["Bank Accounts", "Cash / E-wallet", "Savings", "Savings Goals", "Fixed Deposit"];
+
+const accounts = [
+  "PBB (Fer)", "CIMB (Fer)", "PBB (YX)", "HLB (YX)", "Maybank (YX)",
+  "RHB (YX)", "HLB (Dad)", "TNG Wallet (Fer)", "TNG Wallet (YX)",
+  "BigPay", "Versa", "Cash",
+];
+const bankAccounts = accounts.filter((name) => !["TNG Wallet (Fer)", "TNG Wallet (YX)", "BigPay", "Versa", "Cash"].includes(name));
+const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
+const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Offering", "Others"];
+
+const defaultFixedExpenses: FixedExpense[] = [
+  { id: "house-loan", name: "House Loan", amount: "", account: "" },
+  { id: "management-fee", name: "Management Fee", amount: "", account: "" },
+  { id: "wifi", name: "Wifi", amount: "", account: "" },
+  { id: "coway", name: "Coway", amount: "", account: "" },
+  { id: "phone", name: "Phone (018*3)", amount: "", account: "" },
+  { id: "parent-fer", name: "Parent (Fer)", amount: "", account: "" },
+  { id: "car-pqa", name: "Car (PQA 7749)", amount: "", account: "" },
+  { id: "car-prr", name: "Car (PRR 7749)", amount: "", account: "" },
+  { id: "ptptn-fer", name: "PTPTN (Fer)", amount: "", account: "" },
+  { id: "ptptn-yx", name: "PTPTN (YX)", amount: "", account: "" },
+  { id: "insurance-fer", name: "Insurance (Fer)", amount: "", account: "" },
+  { id: "insurance-yx", name: "Insurance (YX)", amount: "", account: "" },
+  { id: "dad", name: "Dad", amount: "", account: "" },
+];
+
+const sectionDetails = {
+  "Assets & Liabilities": { description: "Keep track of assets, liabilities and the overall financial position.", details: ["Assets", "Liabilities", "Overall Financial Position", "Net Worth"] },
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+const emptyBalances = () => Object.fromEntries(accounts.map((name) => [name, 0])) as Record<string, number>;
+const defaultLoan: HomeLoan = {
+  bank: "",
+  loanStartDate: "",
+  originalAmount: 0,
+  interestRate: 0,
+  monthlyRepayment: 0,
+  currentBalance: 0,
+  balanceDate: "",
+  extraMonthlyPayment: 0,
+  remark: "",
+};
+
+const styles: Record<string, CSSProperties> = {
+  page: { width: "min(1100px, 92%)", margin: "0 auto", padding: "32px 0 60px", color: "#34433e" },
+  eyebrow: { color: "#718b83", fontSize: 11, fontWeight: 700, letterSpacing: 2, marginBottom: 8 },
+  title: { fontSize: "clamp(30px, 5vw, 42px)", fontWeight: 700, letterSpacing: -1, margin: "8px 0" },
+  intro: { color: "#78847e", fontSize: 14, lineHeight: 1.7, margin: 0 },
+  section: { marginTop: 26 },
+  heading: { fontSize: 18, fontWeight: 600, margin: "0 0 14px" },
+  panel: { background: "#fff", border: "1px solid #e6e7df", borderRadius: 16, padding: 20 },
+  muted: { color: "#78847e", fontSize: 12 },
+  mainTabs: { display: "flex", gap: 7, overflowX: "auto", padding: "5px 2px 12px", borderBottom: "1px solid #e6e7df", scrollbarWidth: "thin" },
+  tab: { flexShrink: 0, border: "1px solid #e6e7df", borderRadius: 9, padding: "10px 14px", background: "#fff", color: "#68776f", fontSize: 12, fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap" },
+  activeTab: { background: "#718b83", color: "#fff", borderColor: "#718b83" },
+  subTabs: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 },
+  subTab: { border: "1px solid #e6e7df", borderRadius: 8, padding: "9px 13px", background: "#fff", color: "#68776f", fontSize: 11, cursor: "pointer" },
+  activeSubTab: { background: "#eaf0eb", borderColor: "#a9b9ad", color: "#526d61", fontWeight: 600 },
+  metricGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 13 },
+  metricCard: { background: "#fff", border: "1px solid #e6e7df", borderRadius: 13, padding: 17, minWidth: 0 },
+  metricLabel: { color: "#78847e", fontSize: 12 },
+  metricValue: { fontSize: 24, fontWeight: 700, color: "#526d61", margin: "11px 0 5px", overflowWrap: "anywhere" },
+  quickActions: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 9 },
+  actionButton: { border: "none", padding: "11px 15px", borderRadius: 9, color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" },
+  formGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 },
+  field: { display: "flex", flexDirection: "column", gap: 6 },
+  fieldLabel: { color: "#68776f", fontSize: 11, fontWeight: 600 },
+  input: { width: "100%", boxSizing: "border-box", border: "1px solid #e3e7e1", borderRadius: 9, padding: "10px 11px", background: "#fff", color: "#34433e", fontSize: 12, fontFamily: "inherit" },
+  compactInput: { width: "100%", minWidth: 0, boxSizing: "border-box", border: "1px solid #e3e7e1", borderRadius: 7, padding: "7px 8px", background: "#fff", color: "#34433e", fontSize: 11, fontFamily: "inherit" },
+  submit: { border: "none", borderRadius: 9, padding: "11px 18px", background: "#718b83", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" },
+  cancel: { border: "1px solid #e3e7e1", borderRadius: 9, padding: "11px 18px", background: "#fff", color: "#68776f", fontSize: 12, cursor: "pointer" },
+  tableWrap: { overflowX: "auto", width: "100%" },
+  table: { width: "100%", borderCollapse: "collapse", minWidth: 680, fontSize: 12 },
+  th: { textAlign: "left", padding: "12px 10px", color: "#78847e", background: "#f7f8f5", fontWeight: 600, whiteSpace: "nowrap" },
+  td: { padding: "12px 10px", borderTop: "1px solid #edf0eb", color: "#526159", whiteSpace: "nowrap" },
+  modalOverlay: { position: "fixed", inset: 0, zIndex: 1000, background: "rgba(35, 47, 42, 0.48)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18, overflowY: "auto" },
+  modal: { width: "min(680px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#fff", border: "1px solid #e6e7df", borderRadius: 18, padding: 24, boxShadow: "0 18px 60px rgba(35, 47, 42, 0.2)" },
+  footer: { textAlign: "center", color: "#a0aaa3", fontSize: 11, marginTop: 38 },
+};
+
+export default function FinancePage() {
+  const [activeView, setActiveView] = useState<FinanceView>("NATYEX");
+  const [activeTab, setActiveTab] = useState<MainTab>("Overview");
+  const [activeBudgetTab, setActiveBudgetTab] = useState<BudgetTab>("Monthly Budget");
+  const [activeAccountTab, setActiveAccountTab] = useState<AccountTab>("Bank Accounts");
+
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(defaultFixedExpenses);
+  const [budgets, setBudgets] = useState<BudgetEntry[]>([]);
+  const [balances, setBalances] = useState<Record<string, number>>(emptyBalances());
+  const [savings, setSavings] = useState<SavingsEntry[]>([]);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [fixedDeposits, setFixedDeposits] = useState<FixedDeposit[]>([]);
+  const [epfRecords, setEpfRecords] = useState<EPFEntry[]>([]);
+  const [homeLoan, setHomeLoan] = useState<HomeLoan>(defaultLoan);
+  const [repayments, setRepayments] = useState<Repayment[]>([]);
+  const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
+  const [positionType, setPositionType] = useState<"Asset" | "Liability">("Asset");
+  const [positionName, setPositionName] = useState("");
+  const [positionCategory, setPositionCategory] = useState("Other");
+  const [positionValue, setPositionValue] = useState("");
+  const [positionOwner, setPositionOwner] = useState<FinanceView>("NATYEX");
+  const [positionRemark, setPositionRemark] = useState("");
+  const [editingPositionId, setEditingPositionId] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
+  const [filterAccount, setFilterAccount] = useState("All Accounts");
+
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
+  const [editingTransactionId, setEditingTransactionId] = useState<number | null>(null);
+  const [date, setDate] = useState(today());
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("");
+  const [paidBy, setPaidBy] = useState("Yi Xuan");
+  const [belongsTo, setBelongsTo] = useState<FinanceView>("NATYEX");
+  const [account, setAccount] = useState("");
+  const [fromAccount, setFromAccount] = useState("");
+  const [toAccount, setToAccount] = useState("");
+  const [remark, setRemark] = useState("");
+
+  const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
+  const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
+
+  const [budgetCategory, setBudgetCategory] = useState("");
+  const [budgetAmount, setBudgetAmount] = useState("");
+  const [editingBudgetId, setEditingBudgetId] = useState<number | null>(null);
+
+  const [editingBalance, setEditingBalance] = useState<string | null>(null);
+  const [balanceInput, setBalanceInput] = useState("");
+
+  const [savingsDate, setSavingsDate] = useState(today());
+  const [savingsOwner, setSavingsOwner] = useState<FinanceView>("NATYEX");
+  const [savingsAccount, setSavingsAccount] = useState("");
+  const [savingsAmount, setSavingsAmount] = useState("");
+  const [savingsRemark, setSavingsRemark] = useState("");
+  const [editingSavingsId, setEditingSavingsId] = useState<number | null>(null);
+
+  const [goalName, setGoalName] = useState("");
+  const [goalTarget, setGoalTarget] = useState("");
+  const [goalSaved, setGoalSaved] = useState("");
+  const [goalDeadline, setGoalDeadline] = useState("");
+  const [goalRemark, setGoalRemark] = useState("");
+  const [editingGoalId, setEditingGoalId] = useState<number | null>(null);
+
+  const [fdBank, setFdBank] = useState("");
+  const [fdPrincipal, setFdPrincipal] = useState("");
+  const [fdStartDate, setFdStartDate] = useState(today());
+  const [fdMaturityDate, setFdMaturityDate] = useState("");
+  const [fdRate, setFdRate] = useState("");
+  const [fdRemark, setFdRemark] = useState("");
+  const [editingFdId, setEditingFdId] = useState<number | null>(null);
+
+  // Simplified EPF form
+  const [epfDate, setEpfDate] = useState(today());
+  const [epfMember, setEpfMember] = useState<"Yi Xuan" | "Fer">("Yi Xuan");
+  const [epfTotalContribution, setEpfTotalContribution] = useState("");
+  const [epfAdjustmentMode, setEpfAdjustmentMode] = useState<"rate" | "amount">("amount");
+  const [epfAdjustmentValue, setEpfAdjustmentValue] = useState("");
+  const [epfOpeningBalances, setEpfOpeningBalances] = useState<{ "Yi Xuan": number; Fer: number }>({ "Yi Xuan": 0, Fer: 0 });
+  const [epfOpeningInputs, setEpfOpeningInputs] = useState<{ "Yi Xuan": string; Fer: string }>({ "Yi Xuan": "", Fer: "" });
+  const [epfRemark, setEpfRemark] = useState("");
+  const [editingEpfId, setEditingEpfId] = useState<number | null>(null);
+
+  // Home Loan forms
+  const [loanBank, setLoanBank] = useState("");
+  const [loanStartDate, setLoanStartDate] = useState("");
+  const [loanOriginalAmount, setLoanOriginalAmount] = useState("");
+  const [loanInterestRate, setLoanInterestRate] = useState("");
+  const [loanMonthlyRepayment, setLoanMonthlyRepayment] = useState("");
+  const [loanCurrentBalance, setLoanCurrentBalance] = useState("");
+  const [loanBalanceDate, setLoanBalanceDate] = useState(today());
+  const [loanExtraPayment, setLoanExtraPayment] = useState("");
+  const [loanRemark, setLoanRemark] = useState("");
+
+  const [repaymentDate, setRepaymentDate] = useState(today());
+  const [repaymentAmount, setRepaymentAmount] = useState("");
+  const [repaymentExtraPayment, setRepaymentExtraPayment] = useState("");
+  const [repaymentBalanceAfter, setRepaymentBalanceAfter] = useState("");
+  const [repaymentRemark, setRepaymentRemark] = useState("");
+  const [editingRepaymentId, setEditingRepaymentId] = useState<number | null>(null);
+
+  const [simExtraPayment, setSimExtraPayment] = useState("350");
+  const [simStartDate, setSimStartDate] = useState(today());
+  const [editModal, setEditModal] = useState<EditModal>(null);
 
   useEffect(() => {
     try {
-      let found = 0;
-      let bytes = 0;
-      for (const key of FINANCE_STORAGE_KEYS) {
-        const value = window.localStorage.getItem(key);
-        if (value !== null) {
-          found += 1;
-          bytes += new Blob([value]).size;
-        }
+      const read = (key: string) => localStorage.getItem(key);
+      const savedTransactions = read(STORAGE.transactions);
+      const savedFixedExpenses = read(STORAGE.fixedExpenses);
+      const savedBudgets = read(STORAGE.budgets);
+      const savedBalances = read(STORAGE.balances);
+      const savedSavings = read(STORAGE.savings);
+      const savedGoals = read(STORAGE.goals);
+      const savedFDs = read(STORAGE.fixedDeposits);
+      const savedEPF = read(STORAGE.epf);
+      const savedLoan = read(STORAGE.homeLoan);
+      const savedRepayments = read(STORAGE.repayments);
+      const savedPositions = read(STORAGE.manualPositions);
+
+      if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
+      if (savedFixedExpenses) {
+        const parsed = JSON.parse(savedFixedExpenses) as FixedExpense[];
+        setFixedExpenses(defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id) })));
       }
-      setFoundCount(found);
-      setTotalBytes(bytes);
-      setStorageStatus("ready");
+      if (savedBudgets) setBudgets(JSON.parse(savedBudgets));
+      if (savedBalances) setBalances({ ...emptyBalances(), ...JSON.parse(savedBalances) });
+      if (savedSavings) setSavings(JSON.parse(savedSavings));
+      if (savedGoals) setGoals(JSON.parse(savedGoals));
+      if (savedFDs) setFixedDeposits(JSON.parse(savedFDs));
+
+      const savedOpeningBalances = read(STORAGE.epfOpeningBalances);
+      if (savedOpeningBalances) {
+        const opening = JSON.parse(savedOpeningBalances);
+        setEpfOpeningBalances({ "Yi Xuan": Number(opening["Yi Xuan"] ?? 0), Fer: Number(opening.Fer ?? 0) });
+        setEpfOpeningInputs({ "Yi Xuan": String(opening["Yi Xuan"] ?? ""), Fer: String(opening.Fer ?? "") });
+      }
+      if (savedEPF) {
+        const parsed = JSON.parse(savedEPF) as Array<Record<string, unknown>>;
+        setEpfRecords(parsed.map((item) => {
+          const contribution = Number(item.totalContribution ?? (Number(item.employeeContribution ?? 0) + Number(item.employerContribution ?? 0)));
+          const oldBalance = Number(item.balanceAfterRecord ?? item.totalBalance ?? 0);
+          return {
+            id: Number(item.id), date: String(item.date ?? ""),
+            member: item.member === "Fer" ? "Fer" : "Yi Xuan",
+            totalContribution: contribution,
+            adjustmentMode: item.adjustmentMode === "rate" ? "rate" : "amount",
+            adjustmentValue: Number(item.adjustmentValue ?? 0),
+            adjustmentAmount: Number(item.adjustmentAmount ?? 0),
+            balanceAfterRecord: oldBalance,
+            legacySnapshot: Boolean(item.legacySnapshot ?? (item.balanceAfterRecord === undefined)),
+            remark: String(item.remark ?? ""),
+          };
+        }));
+      }
+
+      if (savedLoan) setHomeLoan({ ...defaultLoan, ...JSON.parse(savedLoan) });
+      if (savedPositions) setManualPositions(JSON.parse(savedPositions));
+      if (savedRepayments) setRepayments((JSON.parse(savedRepayments) as Array<Record<string, unknown>>).map((item) => ({
+        id: Number(item.id), date: String(item.date ?? ""), amount: Number(item.amount ?? 0),
+        extraPayment: Number(item.extraPayment ?? 0),
+        balanceAfterPayment: item.balanceAfterPayment === undefined || item.balanceAfterPayment === null ? null : Number(item.balanceAfterPayment),
+        principal: Number(item.principal ?? 0), interest: Number(item.interest ?? 0), remark: String(item.remark ?? ""),
+      })));
     } catch {
-      setStorageStatus("error");
+      console.error("Unable to load Finance data.");
     }
+    setLoaded(true);
   }, []);
 
-  function exportBackup() {
+  useEffect(() => {
+    if (!loaded) return;
     try {
-      const data: Record<string, string | null> = {};
-      let found = 0;
-      for (const key of FINANCE_STORAGE_KEYS) {
-        const value = window.localStorage.getItem(key);
-        data[key] = value;
-        if (value !== null) found += 1;
-      }
-
-      const backup = {
-        format: "NATYEX_FINANCE_BACKUP",
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        sourceOrigin: window.location.origin,
-        storageType: "localStorage",
-        keysExpected: FINANCE_STORAGE_KEYS,
-        keysFound: found,
-        data,
-      };
-
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      link.href = url;
-      link.download = `NATYEX-Finance-Backup-${stamp}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      setMessage(`Backup exported. ${found} of ${FINANCE_STORAGE_KEYS.length} Finance storage items were found.`);
+      localStorage.setItem(STORAGE.transactions, JSON.stringify(transactions));
+      localStorage.setItem(STORAGE.fixedExpenses, JSON.stringify(fixedExpenses));
+      localStorage.setItem(STORAGE.budgets, JSON.stringify(budgets));
+      localStorage.setItem(STORAGE.balances, JSON.stringify(balances));
+      localStorage.setItem(STORAGE.savings, JSON.stringify(savings));
+      localStorage.setItem(STORAGE.goals, JSON.stringify(goals));
+      localStorage.setItem(STORAGE.fixedDeposits, JSON.stringify(fixedDeposits));
+      localStorage.setItem(STORAGE.epf, JSON.stringify(epfRecords));
+      localStorage.setItem(STORAGE.epfOpeningBalances, JSON.stringify(epfOpeningBalances));
+      localStorage.setItem(STORAGE.homeLoan, JSON.stringify(homeLoan));
+      localStorage.setItem(STORAGE.repayments, JSON.stringify(repayments));
+      localStorage.setItem(STORAGE.manualPositions, JSON.stringify(manualPositions));
     } catch {
-      setMessage("Export failed. Your existing data has not been changed. Please do not clear website data.");
+      console.error("Unable to save Finance data.");
     }
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded]);
+
+  const visibleTransactions = useMemo(
+    () => transactions.filter((item) => item.date.startsWith(filterMonth))
+      .filter((item) => activeView === "NATYEX" || item.belongsTo === activeView)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
+    [transactions, filterMonth, activeView],
+  );
+
+  const totals = useMemo(() => visibleTransactions.reduce((result, item) => {
+    if (item.type === "Income") result.income += item.amount;
+    if (item.type === "Expense") result.expenses += item.amount;
+    return result;
+  }, { income: 0, expenses: 0 }), [visibleTransactions]);
+
+  const accountFilteredTransactions = useMemo(() => visibleTransactions.filter((item) => {
+    if (filterAccount === "All Accounts") return true;
+    if (item.type === "Transfer") return item.fromAccount === filterAccount || item.toAccount === filterAccount;
+    return item.account === filterAccount;
+  }), [visibleTransactions, filterAccount]);
+
+  const transactionTabTotals = useMemo(() => accountFilteredTransactions.reduce((result, item) => {
+    if (item.type === "Income") result.income += item.amount;
+    if (item.type === "Expense") result.expenses += item.amount;
+    return result;
+  }, { income: 0, expenses: 0 }), [accountFilteredTransactions]);
+
+  const protectedSavingsTotal = goals.reduce((sum, item) => sum + Math.max(0, Number(item.saved) || 0), 0);
+  const unpaidFixedExpensesTotal = fixedExpenses
+    .filter((item) => !transactions.some((transaction) => transaction.date.startsWith(filterMonth) && transaction.fixedItemId === item.id))
+    .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+
+  const monthlyBudgets = useMemo(() => budgets.filter((item) => item.month === filterMonth), [budgets, filterMonth]);
+  const expenseBreakdown = useMemo(() => {
+    const result: Record<string, number> = {};
+    visibleTransactions.filter((item) => item.type === "Expense").forEach((item) => {
+      const name = item.category || "Uncategorised";
+      result[name] = (result[name] || 0) + item.amount;
+    });
+    return Object.entries(result).map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+  }, [visibleTransactions]);
+
+  const totalBudget = monthlyBudgets.reduce((sum, item) => sum + item.amount, 0);
+  const budgetRemaining = totalBudget - totals.expenses;
+  const budgetUsage = totalBudget > 0 ? totals.expenses / totalBudget * 100 : 0;
+  const totalSavings = savings.reduce((sum, item) => sum + item.amount, 0);
+  const totalFDPrincipal = fixedDeposits.reduce((sum, item) => sum + item.principal, 0);
+  const money = (value: number) => value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const latestEpfByMember = useMemo(() => {
+    const sorted = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return {
+      "Yi Xuan": sorted.find((item) => item.member === "Yi Xuan"),
+      Fer: sorted.find((item) => item.member === "Fer"),
+    };
+  }, [epfRecords]);
+
+  const combinedEpfBalance = (latestEpfByMember["Yi Xuan"]?.balanceAfterRecord ?? epfOpeningBalances["Yi Xuan"]) + (latestEpfByMember.Fer?.balanceAfterRecord ?? epfOpeningBalances.Fer);
+  const totalEpfContributions = epfRecords.reduce((sum, item) => sum + item.totalContribution, 0);
+  const homeLoanBalance = homeLoan.currentBalance;
+  const linkedAccountAssets = Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0);
+  const linkedFixedDepositAssets = fixedDeposits.reduce((sum, item) => sum + (Number(item.principal) || 0), 0);
+  const manualAssetTotal = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
+  const manualLiabilityTotal = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
+  const netWorth = linkedAccountAssets + linkedFixedDepositAssets + combinedEpfBalance + manualAssetTotal - homeLoanBalance - manualLiabilityTotal;
+  const availableToSpend = linkedAccountAssets + linkedFixedDepositAssets - protectedSavingsTotal - unpaidFixedExpensesTotal;
+
+  function resetTransactionForm() {
+    setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
+    setAmount(""); setCategory(""); setPaidBy("Yi Xuan"); setBelongsTo("NATYEX");
+    setAccount(""); setFromAccount(""); setToAccount(""); setRemark("");
+  }
+  function closeTransactionForm() { setIsFormOpen(false); resetTransactionForm(); }
+  function startQuickAction(type: TransactionType) { resetTransactionForm(); setTransactionType(type); setIsFormOpen(true); }
+
+  function saveTransaction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const numericAmount = Number(amount);
+    if (!date || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+    if (transactionType === "Transfer") {
+      if (!fromAccount || !toAccount || fromAccount === toAccount) return;
+    } else if (!account) return;
+    if (transactionType === "Expense" && !category) return;
+
+    const existing = transactions.find((item) => item.id === editingTransactionId);
+    const updated: Transaction = {
+      id: editingTransactionId ?? Date.now(), date, type: transactionType, amount: numericAmount,
+      category: transactionType === "Expense" ? category : transactionType === "Income" ? category.trim() || "Income" : "Transfer",
+      paidBy: existing?.paidBy || "—", belongsTo, account: transactionType === "Transfer" ? "" : account,
+      fromAccount: transactionType === "Transfer" ? fromAccount : undefined,
+      toAccount: transactionType === "Transfer" ? toAccount : undefined,
+      remark: remark.trim(), fixedItemId: existing?.fixedItemId,
+    };
+    if (editingTransactionId !== null) setTransactions((current) => current.map((item) => item.id === editingTransactionId ? updated : item));
+    else setTransactions((current) => [updated, ...current]);
+    closeTransactionForm();
   }
 
-  return (
-    <main style={{ minHeight: "100vh", background: "#f4f7f3", padding: "32px 16px", color: "#26352c", fontFamily: "Arial, sans-serif" }}>
-      <section style={{ maxWidth: 620, margin: "0 auto", background: "#ffffff", border: "1px solid #dce6dc", borderRadius: 18, padding: 24, boxShadow: "0 8px 24px rgba(35, 65, 45, 0.06)" }}>
-        <p style={{ margin: "0 0 8px", color: "#66806b", fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>NATYEX · DATA RECOVERY</p>
-        <h1 style={{ margin: "0 0 10px", fontSize: 24 }}>Finance Backup</h1>
-        <p style={{ margin: "0 0 22px", color: "#66736a", lineHeight: 1.6, fontSize: 14 }}>
-          This page reads your Finance records from this installed NATYEX app and downloads a backup file. It does not edit, delete, or overwrite any stored data.
-        </p>
+  function editTransaction(item: Transaction) {
+    setEditingTransactionId(item.id); setTransactionType(item.type); setDate(item.date);
+    setAmount(String(item.amount)); setCategory(item.category === "Transfer" ? "" : item.category);
+    setPaidBy(item.paidBy || "—"); setBelongsTo(item.belongsTo); setAccount(item.account || "");
+    setFromAccount(item.fromAccount || ""); setToAccount(item.toAccount || "");
+    setRemark(item.remark || ""); setIsFormOpen(true);
+  }
+  function deleteTransaction(id: number) {
+    if (!window.confirm("Delete this transaction?")) return;
+    setTransactions((current) => current.filter((item) => item.id !== id));
+    if (editingTransactionId === id) closeTransactionForm();
+  }
 
-        <div style={{ background: "#f5f8f4", border: "1px solid #e1e9df", borderRadius: 12, padding: 16, marginBottom: 18 }}>
-          <div style={{ fontSize: 13, color: "#66736a", marginBottom: 8 }}>Storage check</div>
-          {storageStatus === "checking" && <p style={{ margin: 0 }}>Checking this app's Finance storage…</p>}
-          {storageStatus === "error" && <p style={{ margin: 0, color: "#a33b32" }}>Unable to read this app's local storage. No data has been changed.</p>}
-          {storageStatus === "ready" && (
-            <>
-              <p style={{ margin: "0 0 5px", fontSize: 20, fontWeight: 700 }}>{foundCount} / {FINANCE_STORAGE_KEYS.length} storage items found</p>
-              <p style={{ margin: 0, color: "#66736a", fontSize: 13 }}>Stored data size: {(totalBytes / 1024).toFixed(1)} KB</p>
-            </>
-          )}
+  function updateFixedExpense(id: string, field: "amount" | "account", value: string) {
+    setFixedExpenses((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
+  }
+  function addSelectedFixedExpenses() {
+    if (!selectedFixedIds.length) { alert("Please tick at least one fixed expense."); return; }
+    const selected = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id));
+    const alreadyAdded = new Set(transactions.filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId).map((item) => item.fixedItemId));
+    const invalid = selected.find((item) => {
+      const paymentDate = fixedPaymentDates[item.id] || `${filterMonth}-01`;
+      return !item.amount || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0 || !item.account || !paymentDate.startsWith(filterMonth);
+    });
+    if (invalid) { alert(`Please check the date, amount and account for ${invalid.name}.`); return; }
+    const newItems = selected.filter((item) => !alreadyAdded.has(item.id)).map((item, index): Transaction => ({
+      id: Date.now() + index, date: fixedPaymentDates[item.id] || `${filterMonth}-01`,
+      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: "—",
+      belongsTo: "NATYEX", account: item.account, remark: "Monthly fixed expense", fixedItemId: item.id,
+    }));
+    if (!newItems.length) { alert("The selected fixed expenses have already been added for this month."); return; }
+    setTransactions((current) => [...newItems, ...current]);
+    setSelectedFixedIds([]);
+    alert(`${newItems.length} fixed expense(s) added.`);
+  }
+
+  function saveBudget(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const numericAmount = Number(budgetAmount);
+    if (!budgetCategory || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+    const duplicate = monthlyBudgets.find((item) => item.category === budgetCategory && item.id !== editingBudgetId);
+    if (duplicate) { alert("A budget for this category already exists this month."); return; }
+    if (editingBudgetId !== null) {
+      setBudgets((current) => current.map((item) => item.id === editingBudgetId
+        ? { ...item, month: filterMonth, category: budgetCategory, amount: numericAmount } : item));
+    } else setBudgets((current) => [...current, { id: Date.now(), month: filterMonth, category: budgetCategory, amount: numericAmount }]);
+    cancelBudgetEdit();
+  }
+  function editBudget(item: BudgetEntry) {
+    setEditingBudgetId(item.id); setBudgetCategory(item.category); setBudgetAmount(String(item.amount));
+    setEditModal("budget");
+  }
+  function cancelBudgetEdit() {
+    setEditingBudgetId(null); setBudgetCategory(""); setBudgetAmount("");
+    if (editModal === "budget") setEditModal(null);
+  }
+  function deleteBudget(id: number) {
+    if (!window.confirm("Delete this monthly budget?")) return;
+    setBudgets((current) => current.filter((item) => item.id !== id));
+    if (editingBudgetId === id) cancelBudgetEdit();
+  }
+
+  function saveBalance(name: string) {
+    const value = Number(balanceInput);
+    if (!Number.isFinite(value) || value < 0) { alert("Please enter a valid balance."); return; }
+    setBalances((current) => ({ ...current, [name]: value }));
+    setEditingBalance(null); setBalanceInput(""); setEditModal(null);
+  }
+
+  function resetSavingsForm() {
+    setEditingSavingsId(null); setSavingsDate(today()); setSavingsOwner("NATYEX");
+    setSavingsAccount(""); setSavingsAmount(""); setSavingsRemark("");
+  }
+  function saveSavings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = Number(savingsAmount);
+    if (!savingsDate || !savingsAccount || !Number.isFinite(value) || value <= 0) return;
+    const entry: SavingsEntry = {
+      id: editingSavingsId ?? Date.now(), date: savingsDate, owner: savingsOwner,
+      account: savingsAccount, amount: value, remark: savingsRemark.trim(),
+    };
+    setSavings((current) => editingSavingsId === null ? [entry, ...current] : current.map((item) => item.id === editingSavingsId ? entry : item));
+    resetSavingsForm();
+    setEditModal(null);
+  }
+  function editSavings(item: SavingsEntry) {
+    setEditingSavingsId(item.id); setSavingsDate(item.date); setSavingsOwner(item.owner);
+    setSavingsAccount(item.account); setSavingsAmount(String(item.amount)); setSavingsRemark(item.remark);
+    setEditModal("savings");
+  }
+  function deleteSavings(id: number) {
+    if (!window.confirm("Delete this savings record?")) return;
+    setSavings((current) => current.filter((item) => item.id !== id));
+    if (editingSavingsId === id) { resetSavingsForm(); setEditModal(null); }
+  }
+
+  function resetGoalForm() {
+    setEditingGoalId(null); setGoalName(""); setGoalTarget(""); setGoalSaved(""); setGoalDeadline(""); setGoalRemark("");
+  }
+  function saveGoal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const target = Number(goalTarget);
+    const saved = Number(goalSaved || 0);
+    if (!goalName.trim() || !Number.isFinite(target) || target <= 0 || !Number.isFinite(saved) || saved < 0) return;
+    const item: SavingsGoal = {
+      id: editingGoalId ?? Date.now(), name: goalName.trim(), target, saved,
+      deadline: goalDeadline, remark: goalRemark.trim(),
+    };
+    setGoals((current) => editingGoalId === null ? [...current, item] : current.map((goal) => goal.id === editingGoalId ? item : goal));
+    resetGoalForm();
+    setEditModal(null);
+  }
+  function editGoal(item: SavingsGoal) {
+    setEditingGoalId(item.id); setGoalName(item.name); setGoalTarget(String(item.target));
+    setGoalSaved(String(item.saved)); setGoalDeadline(item.deadline); setGoalRemark(item.remark);
+    setEditModal("goal");
+  }
+  function deleteGoal(id: number) {
+    if (!window.confirm("Delete this savings goal?")) return;
+    setGoals((current) => current.filter((item) => item.id !== id));
+    if (editingGoalId === id) { resetGoalForm(); setEditModal(null); }
+  }
+
+  function resetFDForm() {
+    setEditingFdId(null); setFdBank(""); setFdPrincipal(""); setFdStartDate(today());
+    setFdMaturityDate(""); setFdRate(""); setFdRemark("");
+  }
+  function saveFD(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const principal = Number(fdPrincipal);
+    const rate = Number(fdRate);
+    if (!fdBank || !fdStartDate || !fdMaturityDate || fdMaturityDate < fdStartDate ||
+      !Number.isFinite(principal) || principal <= 0 || !Number.isFinite(rate) || rate < 0) return;
+    const item: FixedDeposit = {
+      id: editingFdId ?? Date.now(), bank: fdBank, principal, startDate: fdStartDate,
+      maturityDate: fdMaturityDate, rate, remark: fdRemark.trim(),
+    };
+    setFixedDeposits((current) => editingFdId === null ? [...current, item] : current.map((fd) => fd.id === editingFdId ? item : fd));
+    resetFDForm();
+    setEditModal(null);
+  }
+  function editFD(item: FixedDeposit) {
+    setEditingFdId(item.id); setFdBank(item.bank); setFdPrincipal(String(item.principal));
+    setFdStartDate(item.startDate); setFdMaturityDate(item.maturityDate);
+    setFdRate(String(item.rate)); setFdRemark(item.remark);
+    setEditModal("fd");
+  }
+  function deleteFD(id: number) {
+    if (!window.confirm("Delete this fixed deposit record?")) return;
+    setFixedDeposits((current) => current.filter((item) => item.id !== id));
+    if (editingFdId === id) { resetFDForm(); setEditModal(null); }
+  }
+
+  // EPF balances are calculated from opening balance + contributions + adjustments.
+  function resetEpfForm() {
+    setEditingEpfId(null); setEpfDate(today()); setEpfMember("Yi Xuan");
+    setEpfTotalContribution(""); setEpfAdjustmentMode("amount"); setEpfAdjustmentValue(""); setEpfRemark("");
+  }
+
+  function saveEpf(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const contribution = Number(epfTotalContribution || 0);
+    const adjustmentValue = Number(epfAdjustmentValue || 0);
+    if (!epfDate || !Number.isFinite(contribution) || contribution < 0 || !Number.isFinite(adjustmentValue)) return;
+    const existing = epfRecords.find((item) => item.id === editingEpfId);
+    const previousRecords = epfRecords.filter((item) => item.member === epfMember && item.id !== editingEpfId && (item.date < epfDate || (item.date === epfDate && item.id < (editingEpfId ?? Number.MAX_SAFE_INTEGER))));
+    const previous = previousRecords.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)[0]?.balanceAfterRecord ?? epfOpeningBalances[epfMember];
+    const adjustment = epfAdjustmentMode === "rate" ? (previous + contribution) * adjustmentValue / 100 : adjustmentValue;
+    const balanceAfterRecord = previous + contribution + adjustment;
+    if (balanceAfterRecord < 0) return;
+    const entry: EPFEntry = { id: editingEpfId ?? Date.now(), date: epfDate, member: epfMember, totalContribution: contribution, adjustmentMode: epfAdjustmentMode, adjustmentValue, adjustmentAmount: adjustment, balanceAfterRecord, legacySnapshot: false, remark: epfRemark.trim() };
+    setEpfRecords((current) => {
+      const updated = editingEpfId === null ? [...current, entry] : current.map((item) => item.id === editingEpfId ? entry : item);
+      return (["Yi Xuan", "Fer"] as const).flatMap((member) => {
+        let runningBalance = epfOpeningBalances[member];
+        return updated.filter((item) => item.member === member).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).map((item) => {
+          if (item.legacySnapshot) {
+            runningBalance = item.balanceAfterRecord;
+            return item;
+          }
+          const adjustmentAmount = item.adjustmentMode === "rate"
+            ? (runningBalance + item.totalContribution) * item.adjustmentValue / 100
+            : item.adjustmentValue;
+          runningBalance += item.totalContribution + adjustmentAmount;
+          return { ...item, adjustmentAmount, balanceAfterRecord: runningBalance };
+        });
+      });
+    });
+    resetEpfForm(); setEditModal(null);
+  }
+
+  function saveEpfOpeningBalance(member: "Yi Xuan" | "Fer") {
+    const value = Number(epfOpeningInputs[member]);
+    if (!Number.isFinite(value) || value < 0) return;
+    setEpfOpeningBalances((current) => ({ ...current, [member]: value }));
+  }
+
+  function editEpf(item: EPFEntry) {
+    setEditingEpfId(item.id); setEpfDate(item.date); setEpfMember(item.member);
+    setEpfTotalContribution(String(item.totalContribution));
+    setEpfAdjustmentMode(item.adjustmentMode ?? "amount");
+    setEpfAdjustmentValue(String(item.adjustmentValue ?? item.adjustmentAmount ?? 0));
+    setEpfRemark(item.remark || ""); setEditModal("epf");
+  }
+
+  function deleteEpf(id: number) {
+    if (!window.confirm("Delete this EPF record?")) return;
+    setEpfRecords((current) => current.filter((item) => item.id !== id));
+    if (editingEpfId === id) { resetEpfForm(); setEditModal(null); }
+  }
+
+  // Home Loan
+  function resetLoanForm() {
+    setLoanBank(homeLoan.bank);
+    setLoanStartDate(homeLoan.loanStartDate);
+    setLoanOriginalAmount(String(homeLoan.originalAmount || ""));
+    setLoanInterestRate(String(homeLoan.interestRate || ""));
+    setLoanMonthlyRepayment(String(homeLoan.monthlyRepayment || ""));
+    setLoanCurrentBalance(String(homeLoan.currentBalance || ""));
+    setLoanBalanceDate(homeLoan.balanceDate || today());
+    setLoanExtraPayment(String(homeLoan.extraMonthlyPayment || ""));
+    setLoanRemark(homeLoan.remark || "");
+  }
+
+  function saveLoan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const original = Number(loanOriginalAmount);
+    const rate = Number(loanInterestRate);
+    const monthly = Number(loanMonthlyRepayment);
+    const balance = Number(loanCurrentBalance);
+    const extra = Number(loanExtraPayment || 0);
+    if (!loanBank.trim() || !loanBalanceDate || !Number.isFinite(original) || original < 0 ||
+      !Number.isFinite(rate) || rate < 0 || !Number.isFinite(monthly) || monthly < 0 ||
+      !Number.isFinite(balance) || balance < 0 || !Number.isFinite(extra) || extra < 0) return;
+
+    setHomeLoan({
+      bank: loanBank.trim(), loanStartDate: loanStartDate, originalAmount: original,
+      interestRate: rate, monthlyRepayment: monthly, currentBalance: balance,
+      balanceDate: loanBalanceDate, extraMonthlyPayment: extra, remark: loanRemark.trim(),
+    });
+    setEditModal(null);
+  }
+
+  function editLoan() {
+    resetLoanForm();
+    setEditModal("loan");
+  }
+
+  function resetRepaymentForm() {
+    setEditingRepaymentId(null); setRepaymentDate(today()); setRepaymentAmount("");
+    setRepaymentExtraPayment(""); setRepaymentBalanceAfter(""); setRepaymentRemark("");
+  }
+
+  function saveRepayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const monthly = Number(repaymentAmount);
+    const extra = Number(repaymentExtraPayment || 0);
+    const balance = repaymentBalanceAfter.trim() === "" ? null : Number(repaymentBalanceAfter);
+    if (!repaymentDate || !Number.isFinite(monthly) || monthly <= 0 || !Number.isFinite(extra) || extra < 0 || (balance !== null && (!Number.isFinite(balance) || balance < 0))) return;
+    const item: Repayment = { id: editingRepaymentId ?? Date.now(), date: repaymentDate, amount: monthly, extraPayment: extra, balanceAfterPayment: balance, principal: 0, interest: 0, remark: repaymentRemark.trim() };
+    setRepayments((current) => editingRepaymentId === null ? [item, ...current] : current.map((record) => record.id === editingRepaymentId ? item : record));
+    resetRepaymentForm(); setEditModal(null);
+  }
+
+  function editRepayment(item: Repayment) {
+    setEditingRepaymentId(item.id); setRepaymentDate(item.date); setRepaymentAmount(String(item.amount));
+    setRepaymentExtraPayment(String(item.extraPayment ?? 0)); setRepaymentBalanceAfter(item.balanceAfterPayment == null ? "" : String(item.balanceAfterPayment));
+    setRepaymentRemark(item.remark || ""); setEditModal("repayment");
+  }
+
+  function deleteRepayment(id: number) {
+    if (!window.confirm("Delete this repayment record?")) return;
+    setRepayments((current) => current.filter((item) => item.id !== id));
+    if (editingRepaymentId === id) { resetRepaymentForm(); setEditModal(null); }
+  }
+
+  function resetPositionForm() { setEditingPositionId(null); setPositionType("Asset"); setPositionName(""); setPositionCategory("Other"); setPositionValue(""); setPositionOwner("NATYEX"); setPositionRemark(""); }
+  function savePosition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const entry: ManualPosition = { id: editingPositionId ?? Date.now(), type: positionType, name: positionName.trim(), category: positionCategory, value: Number(positionValue), owner: positionOwner, remark: positionRemark.trim() };
+    if (!entry.name || !Number.isFinite(entry.value) || entry.value < 0) return;
+    setManualPositions((current) => editingPositionId === null ? [entry, ...current] : current.map((item) => item.id === editingPositionId ? entry : item));
+    resetPositionForm(); setEditModal(null);
+  }
+  function editPosition(item: ManualPosition) { setEditingPositionId(item.id); setPositionType(item.type); setPositionName(item.name); setPositionCategory(item.category); setPositionValue(String(item.value)); setPositionOwner(item.owner); setPositionRemark(item.remark); setEditModal("asset"); }
+  function deletePosition(id: number) { if (window.confirm("Delete this record?")) setManualPositions((current) => current.filter((item) => item.id !== id)); }
+
+  function closeEditModal() {
+    if (editModal === "budget") cancelBudgetEdit();
+    if (editModal === "savings") resetSavingsForm();
+    if (editModal === "goal") resetGoalForm();
+    if (editModal === "fd") resetFDForm();
+    if (editModal === "epf") resetEpfForm();
+    if (editModal === "repayment") resetRepaymentForm();
+    if (editModal === "balance") { setEditingBalance(null); setBalanceInput(""); }
+    if (editModal === "asset") resetPositionForm();
+    setEditModal(null);
+  }
+
+  const alreadyAddedFixedIds = new Set(transactions.filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId).map((item) => item.fixedItemId));
+  const selectedFixedTotal = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+
+  // Simulator is an estimate only; it never changes the saved loan balance.
+  const simulation = useMemo(() => {
+    const balance = homeLoan.currentBalance;
+    const monthlyRate = homeLoan.interestRate / 100 / 12;
+    const regularPayment = homeLoan.monthlyRepayment;
+    const extra = Math.max(0, Number(simExtraPayment) || 0);
+    const calculate = (additional: number) => {
+      if (balance <= 0) return { months: 0, interest: 0, payoffDate: "Already paid", status: "paid" as const };
+      if (regularPayment <= 0) return { months: 0, interest: 0, payoffDate: "Payment required", status: "invalid" as const };
+      const payment = regularPayment + additional;
+      let remaining = balance; let months = 0; let interestTotal = 0;
+      while (remaining > 0.005 && months < 1200) {
+        const interest = remaining * monthlyRate;
+        if (payment <= interest + 0.000001) return { months: 0, interest: 0, payoffDate: "Payment too low", status: "too-low" as const };
+        const paidToPrincipal = Math.min(remaining, payment - interest);
+        interestTotal += interest; remaining = Math.max(0, remaining - paidToPrincipal); months += 1;
+      }
+      if (remaining > 0.005) return { months: 0, interest: interestTotal, payoffDate: "Over 100 years", status: "limit" as const };
+      const date = new Date(`${simStartDate}T00:00:00`); date.setMonth(date.getMonth() + months);
+      return { months, interest: interestTotal, payoffDate: date.toLocaleDateString("en-MY", { month: "short", year: "numeric" }), status: "ok" as const };
+    };
+    const standard = calculate(0); const withExtra = calculate(extra);
+    const comparable = standard.status === "ok" && withExtra.status === "ok";
+    return { standard, withExtra, monthsSaved: comparable ? Math.max(0, standard.months - withExtra.months) : 0, interestSaved: comparable ? Math.max(0, standard.interest - withExtra.interest) : 0 };
+  }, [homeLoan.currentBalance, homeLoan.interestRate, homeLoan.monthlyRepayment, simExtraPayment, simStartDate]);
+
+  function renderOverview() {
+    return <>
+      <div style={styles.section}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <h2 style={styles.heading}>Financial Overview</h2>
+          <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+        </div>
+        <div style={styles.metricGrid}>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Monthly Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div><div style={styles.muted}>Income − Expenses</div></article>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div><div style={styles.muted}>This month</div></article>
+          <article style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div><div style={styles.muted}>This month</div></article>
+        </div>
+      </div>
+      <div style={{ ...styles.panel, marginTop: 16, border: "1px solid #dce7df", background: "#f7faf7" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+          <div><div style={styles.metricLabel}>AVAILABLE TO SPEND</div><div style={{ ...styles.metricValue, fontSize: 30, color: availableToSpend >= 0 ? "#526d61" : "#a56c62", marginTop: 8 }}>RM {money(availableToSpend)}</div><p style={{ ...styles.muted, margin: "6px 0 0" }}>Cash, bank and fixed deposits after protecting savings and unpaid fixed expenses.</p></div>
+          <div style={{ minWidth: 230, flex: "0 1 330px" }}>
+            {[ ["Cash + Bank", linkedAccountAssets], ["Fixed Deposits", linkedFixedDepositAssets], ["Protected Savings Goals", -protectedSavingsTotal], ["Unpaid Fixed Expenses", -unpaidFixedExpensesTotal] ].map(([label, value]) => <div key={String(label)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", borderBottom: "1px solid #e5ece6", fontSize: 12 }}><span style={styles.muted}>{label}</span><strong>RM {money(Number(value))}</strong></div>)}
+          </div>
+        </div>
+      </div>
+    </>;
+  }
+
+  function renderTransactions() {
+    return <>
+      <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10 }}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          </div>
+        </div>
+        <div style={styles.metricGrid}>{[["Income", transactionTabTotals.income], ["Expenses", transactionTabTotals.expenses], ["Balance", transactionTabTotals.income - transactionTabTotals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
+        <div style={{ ...styles.tableWrap, marginTop: 18 }}>
+          <table style={{ ...styles.table, minWidth: 760 }}>
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this month and account.</td></tr> :
+              accountFilteredTransactions.map((item) => <tr key={item.id}>
+                <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
+                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.belongsTo}</td>
+                <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
+                <td style={styles.td}>{item.remark || "—"}</td>
+                <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
+                  <button type="button" onClick={() => editTransaction(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button>
+                  <button type="button" onClick={() => deleteTransaction(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button>
+                </div></td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Tick the items to add them to this month's transactions.</p></div>
+          <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+        </div>
+        <div style={{ marginTop: 15, overflowX: "auto" }}><div style={{ minWidth: 690 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(145px,1.3fr) minmax(130px,1fr) minmax(95px,.8fr) minmax(145px,1.2fr) 45px", gap: 8, padding: "8px 6px", borderBottom: "1px solid #e9ede7" }}>
+            {["Fixed Expense", "Payment Date", "Amount (RM)", "Account", "Status"].map((label) => <span key={label} style={styles.fieldLabel}>{label}</span>)}
+          </div>
+          {fixedExpenses.map((item) => {
+            const added = alreadyAddedFixedIds.has(item.id);
+            return <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(145px,1.3fr) minmax(130px,1fr) minmax(95px,.8fr) minmax(145px,1.2fr) 45px", gap: 8, alignItems: "center", padding: 6, borderBottom: "1px solid #f0f2ee" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 7 }}><input type="checkbox" checked={selectedFixedIds.includes(item.id)} disabled={added} onChange={(e) => setSelectedFixedIds((current) => e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /><span style={{ fontSize: 11 }}>{item.name}</span></label>
+              <input style={styles.compactInput} type="date" value={fixedPaymentDates[item.id] ?? `${filterMonth}-01`} onChange={(e) => setFixedPaymentDates((current) => ({ ...current, [item.id]: e.target.value }))} />
+              <input style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} />
+              <select style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select>
+              <span style={{ fontSize: 10, color: added ? "#718b83" : "#a0aaa3" }}>{added ? "Added" : ""}</span>
+            </div>;
+          })}
+        </div></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginTop: 15 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div><p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length}</p><strong style={{ fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong></div><button type="button" style={styles.submit} onClick={addSelectedFixedExpenses}>Add Selected</button></div>
+        </div>
+      </div>
+    </>;
+  }
+
+  function budgetForm(isModal = false) {
+    return <form onSubmit={saveBudget}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Expense Category</span><select style={styles.input} value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)} required>
+          <option value="">Choose category</option>
+          {expenseCategories.filter((name) => !monthlyBudgets.some((item) => item.category === name && item.id !== editingBudgetId)).map((name) => <option key={name} value={name}>{name}</option>)}
+          {editingBudgetId !== null && budgetCategory && <option value={budgetCategory}>{budgetCategory}</option>}
+        </select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Monthly Budget (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} required /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 15 }}>
+        <button type="submit" style={styles.submit}>Save Changes</button>
+        <button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : cancelBudgetEdit}>Cancel</button>
+      </div>
+    </form>;
+  }
+
+  function renderBudget() {
+    return <>
+      <div style={styles.subTabs}>{budgetTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveBudgetTab(tab)} style={{ ...styles.subTab, ...(activeBudgetTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
+      {activeBudgetTab === "Monthly Budget" && <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Budget</h3><p style={{ ...styles.muted, margin: 0 }}>Set optional monthly spending limits by category.</p></div>
+          <label style={styles.field}><span style={styles.fieldLabel}>Budget Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+        </div>
+        {editingBudgetId === null && <form onSubmit={saveBudget}>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Expense Category</span><select style={styles.input} value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.filter((name) => !monthlyBudgets.some((item) => item.category === name)).map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Monthly Budget (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} required /></label>
+          </div>
+          <div style={{ marginTop: 15 }}><button type="submit" style={styles.submit}>Add Budget</button></div>
+        </form>}
+        <div style={{ marginTop: 24 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Budget Overview</h4>
+          <div style={styles.metricGrid}>
+            <div style={styles.metricCard}><div style={styles.metricLabel}>Total Budget</div><div style={styles.metricValue}>RM {money(totalBudget)}</div></div>
+            <div style={styles.metricCard}><div style={styles.metricLabel}>Actual Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div>
+            <div style={styles.metricCard}><div style={styles.metricLabel}>Remaining Budget</div><div style={{ ...styles.metricValue, color: budgetRemaining < 0 ? "#b98273" : "#526d61" }}>RM {money(budgetRemaining)}</div></div>
+          </div>
+          {totalBudget > 0 && <div style={{ marginTop: 18 }}><div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#78847e" }}><span>Budget used</span><strong>{budgetUsage.toFixed(1)}%</strong></div><div style={{ height: 8, borderRadius: 20, background: "#edf0eb", overflow: "hidden", marginTop: 8 }}><div style={{ width: `${Math.min(budgetUsage, 100)}%`, height: "100%", background: budgetUsage > 100 ? "#b98273" : "#718b83" }} /></div></div>}
+        </div>
+        <div style={{ marginTop: 22 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Category Budgets</h4>
+          {monthlyBudgets.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No budgets set for this month. Add a budget whenever you need one.</p> :
+            <div style={styles.tableWrap}><table style={styles.table}><thead><tr>{["Category", "Budget (RM)", "Actual (RM)", "Remaining (RM)", "Actions"].map((label) => <th key={label} style={styles.th}>{label}</th>)}</tr></thead><tbody>
+              {monthlyBudgets.map((item) => {
+                const actual = expenseBreakdown.find((entry) => entry.name === item.category)?.total || 0;
+                const remaining = item.amount - actual;
+                return <tr key={item.id}><td style={styles.td}>{item.category}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(actual)}</td><td style={{ ...styles.td, color: remaining < 0 ? "#b98273" : "#526d61" }}>{money(remaining)}</td>
+                  <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editBudget(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteBudget(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>;
+              })}
+            </tbody></table></div>}
+        </div>
+      </div>}
+      {activeBudgetTab === "Monthly Expenses" && <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}><div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Actual expenses grouped by category.</p></div><label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label></div>
+        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> :
+          <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
+            {expenseBreakdown.map((item) => <tr key={item.name}><td style={styles.td}>{item.name}</td><td style={styles.td}>{money(item.total)}</td><td style={styles.td}>{totals.expenses > 0 ? `${(item.total / totals.expenses * 100).toFixed(1)}%` : "—"}</td></tr>)}
+            <tr><td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td><td style={{ ...styles.td, fontWeight: 700 }}>RM {money(totals.expenses)}</td><td style={{ ...styles.td, fontWeight: 700 }}>100%</td></tr>
+          </tbody></table></div>}
+      </div>}
+      {activeBudgetTab === "Monthly Reports" && <div style={styles.panel}>
+        <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Reports</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {filterMonth}</p></div>
+        <div style={styles.metricGrid}><div style={styles.metricCard}><div style={styles.metricLabel}>Total Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div></div><div style={styles.metricCard}><div style={styles.metricLabel}>Total Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div><div style={styles.metricCard}><div style={styles.metricLabel}>Monthly Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div></div></div>
+        <div style={{ background: "#f7f8f5", borderRadius: 11, padding: 16, marginTop: 18 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}><span style={styles.muted}>Transactions recorded</span><strong style={{ fontSize: 12 }}>{visibleTransactions.length}</strong></div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}><span style={styles.muted}>Budget categories set</span><strong style={{ fontSize: 12 }}>{monthlyBudgets.length}</strong></div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}><span style={styles.muted}>Budget status</span><strong style={{ fontSize: 12, color: totalBudget === 0 ? "#78847e" : budgetRemaining < 0 ? "#b98273" : "#526d61" }}>{totalBudget === 0 ? "No budget set" : budgetRemaining < 0 ? "Over budget" : "Within budget"}</strong></div>
+        </div>
+      </div>}
+    </>;
+  }
+
+  function renderBalanceCards(names: string[]) {
+    return <div style={styles.metricGrid}>{names.map((name) => <article key={name} style={styles.metricCard}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+        <span style={styles.metricLabel}>{name}</span>
+        <button type="button" onClick={() => { setEditingBalance(name); setBalanceInput(String(balances[name] ?? 0)); setEditModal("balance"); }} style={{ border: 0, background: "transparent", color: "#526d61", fontSize: 11, cursor: "pointer" }}>Edit</button>
+      </div>
+      <div style={styles.metricValue}>RM {money(balances[name] ?? 0)}</div>
+    </article>)}</div>;
+  }
+
+  function savingsForm(isModal = false) {
+    return <form onSubmit={saveSavings}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={savingsDate} onChange={(e) => setSavingsDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={savingsOwner} onChange={(e) => setSavingsOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={savingsAccount} onChange={(e) => setSavingsAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((name) => <option key={name}>{name}</option>)}</select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={savingsAmount} onChange={(e) => setSavingsAmount(e.target.value)} placeholder="0.00" required /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={savingsRemark} onChange={(e) => setSavingsRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>Save Changes</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetSavingsForm}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderSavings() {
+    const filteredSavings = savings.filter((item) => activeView === "NATYEX" || item.owner === activeView).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return <div style={styles.panel}>
+      <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Savings Records</h3><p style={{ ...styles.muted, margin: 0 }}>Record your savings separately from daily expenses.</p></div>
+      <div style={styles.metricGrid}><div style={styles.metricCard}><div style={styles.metricLabel}>Total Savings Records</div><div style={styles.metricValue}>RM {money(totalSavings)}</div></div><div style={styles.metricCard}><div style={styles.metricLabel}>Records</div><div style={styles.metricValue}>{savings.length}</div></div></div>
+      {editingSavingsId === null && <form onSubmit={saveSavings} style={{ marginTop: 22 }}>
+        <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Savings Record</h4>
+        <div style={styles.formGrid}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={savingsDate} onChange={(e) => setSavingsDate(e.target.value)} required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={savingsOwner} onChange={(e) => setSavingsOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={savingsAccount} onChange={(e) => setSavingsAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((name) => <option key={name}>{name}</option>)}</select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={savingsAmount} onChange={(e) => setSavingsAmount(e.target.value)} placeholder="0.00" required /></label>
+          <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={savingsRemark} onChange={(e) => setSavingsRemark(e.target.value)} placeholder="Optional notes" /></label>
+        </div>
+        <div style={{ marginTop: 14 }}><button type="submit" style={styles.submit}>Add Savings</button></div>
+      </form>}
+      <div style={{ marginTop: 24 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Savings History</h4>
+        {filteredSavings.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No savings records yet.</p> :
+          <div style={styles.tableWrap}><table style={styles.table}><thead><tr>{["Date", "Belongs To", "Account", "Amount (RM)", "Remark", "Actions"].map((x) => <th key={x} style={styles.th}>{x}</th>)}</tr></thead><tbody>
+            {filteredSavings.map((item) => <tr key={item.id}><td style={styles.td}>{item.date}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{item.account}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{item.remark || "—"}</td>
+              <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editSavings(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteSavings(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>)}
+          </tbody></table></div>}
+      </div>
+    </div>;
+  }
+
+  function goalForm(isModal = false) {
+    return <form onSubmit={saveGoal}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Goal Name</span><input style={styles.input} value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="e.g. Emergency Fund" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Target Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Amount Saved (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={goalSaved} onChange={(e) => setGoalSaved(e.target.value)} placeholder="0.00" /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Target Date</span><input style={styles.input} type="date" value={goalDeadline} onChange={(e) => setGoalDeadline(e.target.value)} /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={goalRemark} onChange={(e) => setGoalRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>Save Changes</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetGoalForm}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderGoals() {
+    return <div style={styles.panel}>
+      <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Savings Goals</h3><p style={{ ...styles.muted, margin: 0 }}>Set targets and update how much you have saved towards each goal.</p></div>
+      {editingGoalId === null && <form onSubmit={saveGoal}>
+        <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Savings Goal</h4>
+        <div style={styles.formGrid}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Goal Name</span><input style={styles.input} value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="e.g. Emergency Fund" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Target Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Amount Saved (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={goalSaved} onChange={(e) => setGoalSaved(e.target.value)} placeholder="0.00" /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Target Date</span><input style={styles.input} type="date" value={goalDeadline} onChange={(e) => setGoalDeadline(e.target.value)} /></label>
+          <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={goalRemark} onChange={(e) => setGoalRemark(e.target.value)} placeholder="Optional notes" /></label>
+        </div>
+        <div style={{ marginTop: 14 }}><button type="submit" style={styles.submit}>Add Goal</button></div>
+      </form>}
+      <div style={{ marginTop: 24 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Your Goals</h4>
+        {goals.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No savings goals added yet.</p> :
+          <div style={styles.metricGrid}>{goals.map((item) => {
+            const percentage = item.target > 0 ? item.saved / item.target * 100 : 0;
+            return <article key={item.id} style={styles.metricCard}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong style={{ fontSize: 14 }}>{item.name}</strong><span style={{ color: "#78847e", fontSize: 10 }}>{percentage.toFixed(1)}%</span></div>
+              <div style={{ fontSize: 19, fontWeight: 700, color: "#526d61", margin: "12px 0 4px" }}>RM {money(item.saved)}</div>
+              <div style={styles.muted}>Target: RM {money(item.target)}</div>
+              <div style={{ height: 7, background: "#edf0eb", borderRadius: 20, overflow: "hidden", marginTop: 12 }}><div style={{ height: "100%", width: `${Math.min(percentage, 100)}%`, background: percentage >= 100 ? "#718b83" : "#b69a62" }} /></div>
+              <div style={{ ...styles.muted, marginTop: 9 }}>Target date: {item.deadline || "Not set"}</div>
+              {item.remark && <p style={{ ...styles.muted, marginBottom: 0 }}>{item.remark}</p>}
+              <div style={{ display: "flex", gap: 12, marginTop: 12 }}><button type="button" onClick={() => editGoal(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer", padding: 0 }}>Edit</button><button type="button" onClick={() => deleteGoal(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer", padding: 0 }}>Delete</button></div>
+            </article>;
+          })}</div>}
+      </div>
+    </div>;
+  }
+
+  function fdForm(isModal = false) {
+    return <form onSubmit={saveFD}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Bank</span><input style={styles.input} value={fdBank} onChange={(e) => setFdBank(e.target.value)} placeholder="e.g. Maybank" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Principal (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={fdPrincipal} onChange={(e) => setFdPrincipal(e.target.value)} placeholder="0.00" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Start Date</span><input style={styles.input} type="date" value={fdStartDate} onChange={(e) => setFdStartDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Maturity Date</span><input style={styles.input} type="date" min={fdStartDate} value={fdMaturityDate} onChange={(e) => setFdMaturityDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Annual Interest Rate (%)</span><input style={styles.input} type="number" min="0" step="0.01" value={fdRate} onChange={(e) => setFdRate(e.target.value)} placeholder="e.g. 3.00" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={fdRemark} onChange={(e) => setFdRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>Save Changes</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetFDForm}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderFixedDeposits() {
+    const activeFDs = fixedDeposits.filter((item) => item.maturityDate >= today());
+    const maturedFDs = fixedDeposits.filter((item) => item.maturityDate < today());
+    return <div style={styles.panel}>
+      <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Fixed Deposits</h3><p style={{ ...styles.muted, margin: 0 }}>Track each fixed deposit separately. Principal is not recorded as an expense.</p></div>
+      <div style={styles.metricGrid}>
+        <div style={styles.metricCard}><div style={styles.metricLabel}>Total FD Principal</div><div style={styles.metricValue}>RM {money(totalFDPrincipal)}</div></div>
+        <div style={styles.metricCard}><div style={styles.metricLabel}>Active FDs</div><div style={styles.metricValue}>{activeFDs.length}</div></div>
+        <div style={styles.metricCard}><div style={styles.metricLabel}>Matured FDs</div><div style={styles.metricValue}>{maturedFDs.length}</div></div>
+      </div>
+      {editingFdId === null && <form onSubmit={saveFD} style={{ marginTop: 22 }}>
+        <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Fixed Deposit</h4>
+        <div style={styles.formGrid}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Bank</span><input style={styles.input} value={fdBank} onChange={(e) => setFdBank(e.target.value)} placeholder="e.g. Maybank" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Principal (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={fdPrincipal} onChange={(e) => setFdPrincipal(e.target.value)} placeholder="0.00" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Start Date</span><input style={styles.input} type="date" value={fdStartDate} onChange={(e) => setFdStartDate(e.target.value)} required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Maturity Date</span><input style={styles.input} type="date" min={fdStartDate} value={fdMaturityDate} onChange={(e) => setFdMaturityDate(e.target.value)} required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Annual Interest Rate (%)</span><input style={styles.input} type="number" min="0" step="0.01" value={fdRate} onChange={(e) => setFdRate(e.target.value)} placeholder="e.g. 3.00" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={fdRemark} onChange={(e) => setFdRemark(e.target.value)} placeholder="Optional notes" /></label>
+        </div>
+        <div style={{ marginTop: 14 }}><button type="submit" style={styles.submit}>Add Fixed Deposit</button></div>
+      </form>}
+      <div style={{ marginTop: 24 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Fixed Deposit Records</h4>
+        {fixedDeposits.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No fixed deposits recorded yet.</p> :
+          <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 900 }}><thead><tr>{["Bank", "Principal (RM)", "Start Date", "Maturity Date", "Rate", "Est. Interest (RM)", "Status", "Actions"].map((x) => <th key={x} style={styles.th}>{x}</th>)}</tr></thead><tbody>
+            {fixedDeposits.slice().sort((a, b) => a.maturityDate.localeCompare(b.maturityDate)).map((item) => {
+              const days = Math.max(0, (new Date(`${item.maturityDate}T00:00:00`).getTime() - new Date(`${item.startDate}T00:00:00`).getTime()) / 86400000);
+              const interest = item.principal * (item.rate / 100) * (days / 365);
+              const matured = item.maturityDate < today();
+              return <tr key={item.id}><td style={styles.td}>{item.bank}</td><td style={styles.td}>{money(item.principal)}</td><td style={styles.td}>{item.startDate}</td><td style={styles.td}>{item.maturityDate}</td><td style={styles.td}>{item.rate.toFixed(2)}%</td><td style={styles.td}>{money(interest)}</td><td style={styles.td}><span style={{ color: matured ? "#a56c62" : "#526d61" }}>{matured ? "Matured" : "Active"}</span></td>
+                <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editFD(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteFD(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>;
+            })}
+          </tbody></table></div>}
+      </div>
+      <p style={{ ...styles.muted, marginTop: 14 }}>Estimated interest uses simple interest based on the number of days. Actual bank interest may differ. Maturity does not automatically create a transfer or income transaction.</p>
+    </div>;
+  }
+
+  function renderAccounts() {
+    return <>
+      <div style={styles.subTabs}>{accountTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveAccountTab(tab)} style={{ ...styles.subTab, ...(activeAccountTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
+      {activeAccountTab === "Bank Accounts" && <div style={styles.panel}>
+        <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Bank Accounts</h3><p style={{ ...styles.muted, margin: 0 }}>Manually update each bank account balance. No bank connection or automatic sync.</p></div>
+        {renderBalanceCards(bankAccounts)}
+        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>
+      </div>}
+      {activeAccountTab === "Cash / E-wallet" && <div style={styles.panel}>
+        <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Cash / E-wallet</h3><p style={{ ...styles.muted, margin: 0 }}>Manage cash and e-wallet balances separately.</p></div>
+        {renderBalanceCards(walletAccounts)}
+        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>
+      </div>}
+      {activeAccountTab === "Savings" && renderSavings()}
+      {activeAccountTab === "Savings Goals" && renderGoals()}
+      {activeAccountTab === "Fixed Deposit" && renderFixedDeposits()}
+    </>;
+  }
+
+  function epfForm(isModal = false) {
+    return <form onSubmit={saveEpf}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Record Date</span><input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Member</span><select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Total Contribution (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfTotalContribution} onChange={(e) => setEpfTotalContribution(e.target.value)} placeholder="Employee + employer" /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Dividend / Other Adjustment Type</span><select style={styles.input} value={epfAdjustmentMode} onChange={(e) => setEpfAdjustmentMode(e.target.value as "rate" | "amount")}><option value="amount">Amount (RM)</option><option value="rate">Rate (%)</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>{epfAdjustmentMode === "rate" ? "Adjustment Rate (%)" : "Adjustment Amount (RM)"}</span><input style={styles.input} type="number" step="0.01" value={epfAdjustmentValue} onChange={(e) => setEpfAdjustmentValue(e.target.value)} placeholder={epfAdjustmentMode === "rate" ? "e.g. 2.50" : "Use negative value for deduction"} /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <p style={{ ...styles.muted, marginTop: 10 }}>Balance after record = previous balance + total contribution + dividend / adjustment. Rate is calculated on the balance after contribution.</p>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{editingEpfId !== null ? "Save Changes" : "Add EPF Record"}</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetEpfForm}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderEPF() {
+    const sortedRecords = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return <div style={styles.panel}>
+      <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>EPF Savings</h3><p style={{ ...styles.muted, margin: 0 }}>Balances are calculated automatically from each member's opening balance, contributions and adjustments.</p></div>
+      <div style={styles.metricGrid}>
+        {(["Yi Xuan", "Fer"] as const).map((member) => <article key={member} style={styles.metricCard}>
+          <div style={styles.metricLabel}>{member} · Current EPF Balance</div><div style={styles.metricValue}>RM {money(latestEpfByMember[member]?.balanceAfterRecord ?? epfOpeningBalances[member])}</div>
+          <div style={styles.muted}>{latestEpfByMember[member]?.date ?? "Opening balance"}</div>
+          <label style={{ ...styles.field, marginTop: 12 }}><span style={styles.fieldLabel}>Opening Balance (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfOpeningInputs[member]} onChange={(e) => setEpfOpeningInputs((current) => ({ ...current, [member]: e.target.value }))} placeholder="Enter current balance once" /></label>
+          <button type="button" style={{ ...styles.cancel, marginTop: 8 }} onClick={() => saveEpfOpeningBalance(member)}>Save Opening Balance</button>
+        </article>)}
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Combined EPF Balance</div><div style={styles.metricValue}>RM {money(combinedEpfBalance)}</div><div style={styles.muted}>Yi Xuan + Fer</div></article>
+      </div>
+      <div style={{ marginTop: 20, padding: 15, background: "#f7f8f5", borderRadius: 11 }}><div style={styles.metricGrid}><div><div style={styles.metricLabel}>Total Contributions Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>RM {money(totalEpfContributions)}</strong></div><div><div style={styles.metricLabel}>Total Records</div><strong style={{ display: "block", marginTop: 5, fontSize: 16 }}>{epfRecords.length}</strong></div></div></div>
+      {editingEpfId === null && <div style={{ marginTop: 22 }}><button type="button" style={styles.submit} onClick={() => { resetEpfForm(); setEditModal("epf"); }}>+ Add Monthly EPF Record</button></div>}
+      <div style={{ marginTop: 26 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>EPF Records</h4>
+        {sortedRecords.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No EPF records yet. Set each opening balance, then add the first record.</p> :
+          <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 900 }}><thead><tr>{["Date", "Member", "Total Contribution (RM)", "Adjustment", "Balance After Record (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead><tbody>
+            {sortedRecords.map((item) => <tr key={item.id}><td style={styles.td}>{item.date}</td><td style={styles.td}>{item.member}</td><td style={styles.td}>{money(item.totalContribution)}</td><td style={styles.td}>{item.legacySnapshot ? "Legacy balance snapshot" : `${item.adjustmentMode === "rate" ? `${item.adjustmentValue}%` : `RM ${money(item.adjustmentValue)}`} (${item.adjustmentAmount < 0 ? "−" : "+"}RM ${money(Math.abs(item.adjustmentAmount))})`}</td><td style={{ ...styles.td, fontWeight: 700 }}>{money(item.balanceAfterRecord)}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editEpf(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteEpf(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>)}
+          </tbody></table></div>}
+      </div>
+      <p style={{ ...styles.muted, marginTop: 16 }}>Older records imported from the previous version keep their saved balance snapshots so historical figures are not lost. New records use automatic calculations. EPF records do not change Finance transactions or bank account balances.</p>
+    </div>;
+  }
+
+  function loanForm() {
+    return <form onSubmit={saveLoan}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Bank / Lender</span><input style={styles.input} value={loanBank} onChange={(e) => setLoanBank(e.target.value)} placeholder="e.g. Maybank" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Loan Start Date</span><input style={styles.input} type="date" value={loanStartDate} onChange={(e) => setLoanStartDate(e.target.value)} /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Original Loan Amount (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanOriginalAmount} onChange={(e) => setLoanOriginalAmount(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Current Interest Rate (% p.a.)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanInterestRate} onChange={(e) => setLoanInterestRate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Monthly Repayment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanMonthlyRepayment} onChange={(e) => setLoanMonthlyRepayment(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Current Outstanding Balance (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanCurrentBalance} onChange={(e) => setLoanCurrentBalance(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Last Updated</span><input style={styles.input} type="date" value={loanBalanceDate} onChange={(e) => setLoanBalanceDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Extra Monthly Payment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={loanExtraPayment} onChange={(e) => setLoanExtraPayment(e.target.value)} placeholder="Optional" /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={loanRemark} onChange={(e) => setLoanRemark(e.target.value)} placeholder="Optional notes, e.g. Full flexi loan" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 16 }}><button type="submit" style={styles.submit}>Save Loan Details</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+    </form>;
+  }
+
+  function repaymentForm() {
+    return <form onSubmit={saveRepayment}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Payment Date</span><input style={styles.input} type="date" value={repaymentDate} onChange={(e) => setRepaymentDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Monthly Repayment (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={repaymentAmount} onChange={(e) => setRepaymentAmount(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Extra Payment (RM · Optional)</span><input style={styles.input} type="number" min="0" step="0.01" value={repaymentExtraPayment} onChange={(e) => setRepaymentExtraPayment(e.target.value)} placeholder="0.00" /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Outstanding Balance After Payment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={repaymentBalanceAfter} onChange={(e) => setRepaymentBalanceAfter(e.target.value)} placeholder="Optional" /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={repaymentRemark} onChange={(e) => setRepaymentRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <p style={{ ...styles.muted, marginTop: 10 }}>The balance entered here is saved as a historical record only. Update the current balance separately under Loan Details.</p>
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{editingRepaymentId === null ? "Add Repayment" : "Save Changes"}</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+    </form>;
+  }
+
+  function renderHomeLoan() {
+    const sortedRepayments = repayments.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const repaymentTotal = repayments.reduce((sum, item) => sum + item.amount + (item.extraPayment || 0), 0);
+    const extraTotal = repayments.reduce((sum, item) => sum + (item.extraPayment || 0), 0);
+
+    return <>
+      <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
+          <div><h3 style={{ fontSize: 16, margin: "0 0 5px" }}>Home Loan Tracking</h3><p style={{ ...styles.muted, margin: 0 }}>Track your mortgage details, repayment history and current outstanding balance.</p></div>
+          <button type="button" style={styles.submit} onClick={editLoan}>{homeLoan.bank ? "Edit Loan Details" : "Set Up Home Loan"}</button>
         </div>
 
-        <button
-          type="button"
-          onClick={exportBackup}
-          disabled={storageStatus !== "ready" || foundCount === 0}
-          style={{ width: "100%", border: 0, borderRadius: 11, padding: "15px 18px", background: storageStatus === "ready" && foundCount > 0 ? "#66856b" : "#aab8aa", color: "#ffffff", fontSize: 15, fontWeight: 700, cursor: storageStatus === "ready" && foundCount > 0 ? "pointer" : "not-allowed" }}
-        >
-          Export Finance Backup (.json)
-        </button>
+        {!homeLoan.bank ? (
+          <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No home loan details added yet. Select “Set Up Home Loan” to begin.</p>
+        ) : <>
+          <div style={styles.metricGrid}>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Current Outstanding Balance</div><div style={styles.metricValue}>RM {money(homeLoan.currentBalance)}</div><div style={styles.muted}>As at {homeLoan.balanceDate || "Not specified"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Monthly Repayment</div><div style={styles.metricValue}>RM {money(homeLoan.monthlyRepayment)}</div><div style={styles.muted}>{homeLoan.bank}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Interest Rate</div><div style={styles.metricValue}>{homeLoan.interestRate.toFixed(2)}%</div><div style={styles.muted}>Per annum</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Extra Monthly Payment</div><div style={styles.metricValue}>RM {money(homeLoan.extraMonthlyPayment)}</div><div style={styles.muted}>Additional payment setting</div></article>
+          </div>
+          <div style={{ marginTop: 18, padding: 15, background: "#f7f8f5", borderRadius: 11 }}>
+            <div style={styles.metricGrid}>
+              <div><div style={styles.metricLabel}>Original Loan Amount</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>RM {money(homeLoan.originalAmount)}</strong></div>
+              <div><div style={styles.metricLabel}>Loan Start Date</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>{homeLoan.loanStartDate || "—"}</strong></div>
+              <div><div style={styles.metricLabel}>Total Repayments Recorded</div><strong style={{ display: "block", marginTop: 5, fontSize: 15 }}>RM {money(repaymentTotal)}</strong></div>
+            </div>
+            {homeLoan.remark && <p style={{ ...styles.muted, marginBottom: 0, marginTop: 12 }}>Remark: {homeLoan.remark}</p>}
+          </div>
+        </>}
+      </div>
 
-        {message && <p role="status" style={{ margin: "14px 0 0", color: "#3f6548", fontSize: 13, lineHeight: 1.5 }}>{message}</p>}
-
-        <div style={{ marginTop: 22, borderTop: "1px solid #e7ece6", paddingTop: 16 }}>
-          <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700 }}>Important</p>
-          <ul style={{ margin: 0, paddingLeft: 19, color: "#66736a", fontSize: 13, lineHeight: 1.7 }}>
-            <li>Use this page inside the NATYEX Home Screen app on the iPhone where your Finance data is visible.</li>
-            <li>Save the downloaded JSON file to the iPhone Files app.</li>
-            <li>Do not use a Laptop backup to replace the iPhone data.</li>
-            <li>This export includes only the 12 Finance storage keys listed by the current Finance code.</li>
-          </ul>
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Repayment Records</h3><p style={{ ...styles.muted, margin: 0 }}>Record each monthly repayment separately from Finance transactions.</p></div>
+          <button type="button" style={styles.submit} onClick={() => { resetRepaymentForm(); setEditModal("repayment"); }}>+ Add Repayment</button>
         </div>
+        <div style={{ ...styles.metricGrid, marginTop: 16 }}>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Total Repayments</div><div style={styles.metricValue}>RM {money(repaymentTotal)}</div></div>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Extra Payments Recorded</div><div style={styles.metricValue}>RM {money(extraTotal)}</div></div>
+        </div>
+        <div style={{ marginTop: 18 }}>
+          {sortedRepayments.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 22 }}>No repayment records yet.</p> :
+            <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 850 }}>
+              <thead><tr>{["Payment Date", "Monthly Repayment (RM)", "Extra Payment (RM)", "Outstanding Balance After Payment (RM)", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+              <tbody>{sortedRepayments.map((item) => <tr key={item.id}>
+                <td style={styles.td}>{item.date}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(item.extraPayment || 0)}</td><td style={styles.td}>{item.balanceAfterPayment == null ? "—" : money(item.balanceAfterPayment)}</td><td style={styles.td}>{item.remark || "—"}</td>
+                <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editRepayment(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteRepayment(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td>
+              </tr>)}</tbody>
+            </table></div>}
+        </div>
+      </div>
 
-        <a href="/finance" style={{ display: "inline-block", marginTop: 22, color: "#54765a", fontSize: 14, fontWeight: 700, textDecoration: "none" }}>← Back to Finance</a>
-      </section>
-    </main>
-  );
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Home Loan Simulator</h3>
+        <p style={{ ...styles.muted, margin: "0 0 18px" }}>Estimate how additional monthly payments may affect your repayment period and interest. This simulation does not change your actual loan records.</p>
+        {!homeLoan.bank || homeLoan.currentBalance <= 0 || homeLoan.monthlyRepayment <= 0 ? (
+          <p style={{ ...styles.muted, padding: 16, textAlign: "center" }}>Enter your loan details and current outstanding balance to use the simulator.</p>
+        ) : <>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Additional Monthly Payment (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={simExtraPayment} onChange={(e) => setSimExtraPayment(e.target.value)} /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Simulation Start Date</span><input style={styles.input} type="date" value={simStartDate} onChange={(e) => setSimStartDate(e.target.value)} /></label>
+          </div>
+          <div style={{ ...styles.metricGrid, marginTop: 18 }}>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Payoff · Current Payment</div><div style={styles.metricValue}>{simulation.standard.payoffDate}</div><div style={styles.muted}>{simulation.standard.months ? `${simulation.standard.months} months` : "Unable to calculate"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Payoff · With Extra</div><div style={styles.metricValue}>{simulation.withExtra.payoffDate}</div><div style={styles.muted}>{simulation.withExtra.months ? `${simulation.withExtra.months} months` : "Unable to calculate"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Time Saved</div><div style={styles.metricValue}>{simulation.monthsSaved} months</div><div style={styles.muted}>{simulation.standard.status === "ok" && simulation.withExtra.status === "ok" ? "Compared with regular repayment" : "Available when both scenarios can be calculated"}</div></article>
+            <article style={styles.metricCard}><div style={styles.metricLabel}>Estimated Interest Saved</div><div style={styles.metricValue}>RM {money(simulation.interestSaved)}</div><div style={styles.muted}>Estimated difference</div></article>
+          </div>
+          <div style={{ marginTop: 14, padding: 13, background: "#f7f8f5", borderRadius: 10 }}>
+            <p style={{ ...styles.muted, margin: 0 }}>Estimated interest with regular payment: RM {money(simulation.standard.interest)}. With extra payment: RM {money(simulation.withExtra.interest)}. The calculation assumes the current interest rate remains unchanged and does not model bank-specific flexi-loan rules, fees or rate changes.</p>
+          </div>
+        </>}
+      </div>
+    </>;
+  }
+
+  function renderAssetsLiabilities() {
+    const accountTotal = Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    const fdTotal = fixedDeposits.reduce((sum, item) => sum + (Number(item.principal) || 0), 0);
+    const autoAssets = accountTotal + fdTotal + combinedEpfBalance;
+    const manualAssets = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
+    const manualLiabilities = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
+    const totalAssets = autoAssets + manualAssets;
+    const totalLiabilities = homeLoan.currentBalance + manualLiabilities;
+    const records = [...manualPositions].sort((a, b) => b.id - a.id);
+    return <div style={styles.panel}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}><div><h2 style={{ fontSize: 19, margin: "0 0 6px" }}>Assets & Liabilities</h2><p style={{ ...styles.muted, margin: 0 }}>Automatic totals from Finance records, plus manually tracked items.</p></div><button type="button" style={styles.submit} onClick={() => { resetPositionForm(); setEditModal("asset"); }}>+ Add Asset / Liability</button></div>
+      <div style={{ ...styles.metricGrid, marginTop: 20 }}>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Total Assets</div><div style={styles.metricValue}>RM {money(totalAssets)}</div><div style={styles.muted}>Accounts, fixed deposits, EPF and manual assets</div></article>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Total Liabilities</div><div style={styles.metricValue}>RM {money(totalLiabilities)}</div><div style={styles.muted}>Home loan and manual liabilities</div></article>
+        <article style={styles.metricCard}><div style={styles.metricLabel}>Net Worth</div><div style={styles.metricValue}>RM {money(totalAssets - totalLiabilities)}</div><div className="text-xs" style={styles.muted}>Assets − Liabilities</div></article>
+      </div>
+      <div style={{ marginTop: 24 }}><h3 style={{ fontSize: 14, margin: "0 0 12px" }}>Automatically Linked Assets</h3><div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Source</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>How it is calculated</th></tr></thead><tbody>
+        <tr><td style={styles.td}>Bank Accounts & Cash / E-wallet</td><td style={styles.td}>{money(accountTotal)}</td><td style={styles.td}>Current account balances</td></tr>
+        <tr><td style={styles.td}>Fixed Deposits</td><td style={styles.td}>{money(fdTotal)}</td><td style={styles.td}>Total principal recorded</td></tr>
+        <tr><td style={styles.td}>EPF Savings</td><td style={styles.td}>{money(combinedEpfBalance)}</td><td style={styles.td}>Yi Xuan + Fer current EPF balances</td></tr>
+        <tr><td style={styles.td}>Home Loan</td><td style={styles.td}>{money(homeLoan.currentBalance)}</td><td style={styles.td}>Current outstanding loan balance (liability)</td></tr>
+      </tbody></table></div></div>
+      <div style={{ marginTop: 24 }}><h3 style={{ fontSize: 14, margin: "0 0 12px" }}>Manual Assets & Liabilities</h3>{records.length === 0 ? <p style={{ ...styles.muted, padding: 18, textAlign: "center" }}>No additional assets or liabilities recorded yet.</p> : <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Type</th><th style={styles.th}>Name</th><th style={styles.th}>Category</th><th style={styles.th}>Owner</th><th style={styles.th}>Value (RM)</th><th style={styles.th}>Remark</th><th style={styles.th}>Actions</th></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td style={styles.td}>{item.type}</td><td style={styles.td}>{item.name}</td><td style={styles.td}>{item.category}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{money(item.value)}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><button type="button" style={styles.cancel} onClick={() => editPosition(item)}>Edit</button> <button type="button" style={styles.cancel} onClick={() => deletePosition(item.id)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
+      <p style={{ ...styles.muted, marginTop: 16 }}>To avoid double counting, savings records and savings goals are not added separately. Fixed deposits are counted by principal. Property and vehicle values can be entered manually. Do not add bank or EPF balances again as manual assets.</p>
+    </div>;
+  }
+
+  function modalHeader(title: string, subtitle: string) {
+    return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
+      <div><h2 style={{ fontSize: 19, margin: "0 0 5px" }}>{title}</h2><p style={{ ...styles.muted, margin: 0 }}>{subtitle}</p></div>
+      <button type="button" aria-label="Close" style={{ border: "1px solid #e3e7e1", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeEditModal}>×</button>
+    </div>;
+  }
+
+  return <main style={styles.page}>
+    <a href="/" className="module-back-button">← Back to Dashboard</a>
+    <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, marginTop: 22 }}>
+      <div><p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p><h1 style={styles.title}>Finance</h1><p style={styles.intro}>Shared finances and financial records.</p></div>
+      <div style={styles.quickActions}>
+        <button type="button" style={{ ...styles.actionButton, background: "#718b83" }} onClick={() => startQuickAction("Income")}>+ Add Income</button>
+        <button type="button" style={{ ...styles.actionButton, background: "#b98273" }} onClick={() => startQuickAction("Expense")}>+ Add Expense</button>
+        <button type="button" style={{ ...styles.actionButton, background: "#b69a62" }} onClick={() => startQuickAction("Transfer")}>↔ Transfer</button>
+      </div>
+    </header>
+
+    <section style={styles.section}><div style={styles.panel}>
+      <h2 style={{ fontSize: 14, margin: "0 0 12px" }}>Financial View</h2>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{(["Yi Xuan", "Fer", "NATYEX"] as FinanceView[]).map((view) => <button key={view} type="button" onClick={() => setActiveView(view)} style={{ ...styles.tab, ...(activeView === view ? styles.activeTab : {}) }}>{view}</button>)}</div>
+    </div></section>
+
+    <section style={styles.section}><nav style={styles.mainTabs} aria-label="Finance sections">{mainTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTab(tab)} style={{ ...styles.tab, ...(activeTab === tab ? styles.activeTab : {}) }}>{tab}</button>)}</nav></section>
+
+    <section style={styles.section}>
+      {activeTab === "Overview" && renderOverview()}
+      {activeTab === "Transactions" && renderTransactions()}
+      {activeTab === "Monthly Budget & Reports" && renderBudget()}
+      {activeTab === "Accounts & Savings" && renderAccounts()}
+      {activeTab === "EPF Savings" && renderEPF()}
+      {activeTab === "Home Loan" && renderHomeLoan()}
+      {activeTab === "Assets & Liabilities" && renderAssetsLiabilities()}
+    </section>
+
+    <footer style={styles.footer}>NATYEX Finance · Shared Finances and Financial Records</footer>
+
+    {/* Transaction Add / Edit popup */}
+    {isFormOpen && <div style={styles.modalOverlay} onMouseDown={(event) => { if (event.target === event.currentTarget) closeTransactionForm(); }}>
+      <div style={styles.modal} role="dialog" aria-modal="true" aria-labelledby="transaction-modal-title">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
+          <div><h2 id="transaction-modal-title" style={{ fontSize: 19, margin: "0 0 5px" }}>{editingTransactionId !== null ? "Edit Transaction" : `Add ${transactionType}`}</h2><p style={{ ...styles.muted, margin: 0 }}>Enter your transaction details below.</p></div>
+          <button type="button" aria-label="Close" style={{ border: "1px solid #e3e7e1", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeTransactionForm}>×</button>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>{(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => <button key={type} type="button" onClick={() => { setTransactionType(type); setCategory(""); setAccount(""); setFromAccount(""); setToAccount(""); }} style={{ ...styles.tab, ...(transactionType === type ? styles.activeTab : {}) }}>{type}</button>)}</div>
+        <form onSubmit={saveTransaction}>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
+            {transactionType === "Expense" && <label style={styles.field}><span style={styles.fieldLabel}>Expense Category</span><select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.map((item) => <option key={item} value={item}>{item}</option>)}{editingTransactionId !== null && category && !expenseCategories.includes(category) && <option value={category}>{category}</option>}</select></label>}
+            {transactionType === "Income" && <label style={styles.field}><span style={styles.fieldLabel}>Income Category</span><input style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary" /></label>}
+            {transactionType === "Transfer" ? <>
+              <label style={styles.field}><span style={styles.fieldLabel}>From Account</span><select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required><option value="">Choose source account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+              <label style={styles.field}><span style={styles.fieldLabel}>To Account</span><select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required><option value="">Choose destination account</option>{accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+            </> : <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>}
+            <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+            <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" /></label>
+          </div>
+          {transactionType === "Transfer" && fromAccount && toAccount && fromAccount === toAccount && <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 22 }}><button type="submit" style={styles.submit}>{editingTransactionId !== null ? "Save Changes" : "Save Transaction"}</button><button type="button" style={styles.cancel} onClick={closeTransactionForm}>Cancel</button></div>
+        </form>
+      </div>
+    </div>}
+
+    {/* Edit popups */}
+    {editModal && <div style={styles.modalOverlay} onMouseDown={(event) => { if (event.target === event.currentTarget) closeEditModal(); }}>
+      <div style={styles.modal} role="dialog" aria-modal="true">
+        {editModal === "balance" && <>
+          {modalHeader(`Edit ${editingBalance ?? "Account"} Balance`, "Update the current account balance.")}
+          <form onSubmit={(event) => { event.preventDefault(); if (editingBalance) saveBalance(editingBalance); }}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Balance (RM)</span><input autoFocus style={styles.input} type="number" min="0" step="0.01" value={balanceInput} onChange={(e) => setBalanceInput(e.target.value)} required /></label>
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}><button type="submit" style={styles.submit}>Save Changes</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+          </form>
+        </>}
+        {editModal === "budget" && <>{modalHeader("Edit Monthly Budget", "Update this category's monthly spending limit.")}{budgetForm(true)}</>}
+        {editModal === "savings" && <>{modalHeader("Edit Savings Record", "Update this savings record.")}{savingsForm(true)}</>}
+        {editModal === "goal" && <>{modalHeader("Edit Savings Goal", "Update the target and progress for this goal.")}{goalForm(true)}</>}
+        {editModal === "fd" && <>{modalHeader("Edit Fixed Deposit", "Update the details of this fixed deposit.")}{fdForm(true)}</>}
+        {editModal === "epf" && <>{modalHeader(editingEpfId === null ? "Add Monthly EPF Record" : "Edit EPF Record", editingEpfId === null ? "Record this month's EPF contribution and adjustment." : "Update this member's EPF record.")}{epfForm(true)}</>}
+        {editModal === "loan" && <>{modalHeader("Home Loan Details", "Update your mortgage information and current outstanding balance.")}{loanForm()}</>}
+        {editModal === "repayment" && <>{modalHeader(editingRepaymentId === null ? "Add Repayment Record" : "Edit Repayment Record", "Record the monthly home loan repayment.")}{repaymentForm()}</>}
+        {editModal === "asset" && <>{modalHeader(editingPositionId === null ? "Add Asset / Liability" : "Edit Asset / Liability", "Record an additional asset or liability. Linked Finance balances are calculated automatically.")}<form onSubmit={savePosition}><div style={styles.formGrid}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Type</span><select style={styles.input} value={positionType} onChange={(e) => setPositionType(e.target.value as "Asset" | "Liability")}><option>Asset</option><option>Liability</option></select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Name</span><input style={styles.input} value={positionName} onChange={(e) => setPositionName(e.target.value)} placeholder="e.g. Car, Property, Car Loan" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Category</span><select style={styles.input} value={positionCategory} onChange={(e) => setPositionCategory(e.target.value)}>{(positionType === "Asset" ? ["Property", "Vehicle", "Investment", "Other"] : ["Car Loan", "Personal Loan", "Credit Card", "Other"]).map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Current Value (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={positionValue} onChange={(e) => setPositionValue(e.target.value)} placeholder="0.00" required /></label>
+          <label style={styles.field}><span style={styles.fieldLabel}>Owner</span><select style={styles.input} value={positionOwner} onChange={(e) => setPositionOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+          <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={positionRemark} onChange={(e) => setPositionRemark(e.target.value)} placeholder="Optional" /></label>
+        </div><div style={{ display: "flex", gap: 8, marginTop: 20 }}><button type="submit" style={styles.submit}>Save Record</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div></form></>}
+      </div>
+    </div>}
+  </main>;
 }
