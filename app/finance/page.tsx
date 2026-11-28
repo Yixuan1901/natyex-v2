@@ -110,6 +110,13 @@ const sectionDetails = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
+const localToday = () => {
+  const current = new Date();
+  const year = current.getFullYear();
+  const month = String(current.getMonth() + 1).padStart(2, "0");
+  const day = String(current.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 const emptyBalances = () => Object.fromEntries(accounts.map((name) => [name, 0])) as Record<string, number>;
 const defaultLoan: HomeLoan = {
   bank: "",
@@ -558,7 +565,7 @@ export default function FinancePage() {
     setFixedExpenses((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
   }
   function markFixedExpensePaid(fixedItemId: string) {
-    const paymentDate = today();
+    const paymentDate = localToday();
     const paymentMonth = paymentDate.slice(0, 7);
     if (filterMonth !== paymentMonth) {
       alert("Please select the current month to mark a fixed expense as paid.");
@@ -959,7 +966,7 @@ export default function FinancePage() {
           <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
           <tbody>{fixedExpenses.map((item) => {
             const paid = alreadyAddedFixedIds.has(item.id);
-            const canMarkPaid = !paid && filterMonth === today().slice(0, 7);
+            const canMarkPaid = !paid && filterMonth === localToday().slice(0, 7);
             return <tr key={item.id}>
               <td style={styles.td}>{item.name}</td>
               <td style={{ ...styles.td, minWidth: 110 }}><input aria-label={item.name + " amount"} style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} /></td>
@@ -969,7 +976,7 @@ export default function FinancePage() {
             </tr>;
           })}</tbody>
         </table></div>
-        {filterMonth !== today().slice(0, 7) && <p style={{ ...styles.muted, marginTop: 12 }}>You can view previous months here. Mark as Paid is available for the current month only.</p>}
+        {filterMonth !== localToday().slice(0, 7) && <p style={{ ...styles.muted, marginTop: 12 }}>You can view previous months here. Mark as Paid is available for the current month only.</p>}
       </div>
     </>;
   }
