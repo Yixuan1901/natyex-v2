@@ -82,7 +82,7 @@ export default function ShoppingPage() {
   const [purchaseDate, setPurchaseDate] = useState(localDateValue());
   const [purpose, setPurpose] = useState<Purpose>("personal");
   const [itemNotes, setItemNotes] = useState("");
-  const [paidFrom, setPaidFrom] = useState<string>(FINANCE_ACCOUNTS[0]);
+  const [paidFrom, setPaidFrom] = useState<string>("");
   const [expenseCategory, setExpenseCategory] = useState("Others");
   const [selectedMonth, setSelectedMonth] = useState(localDateValue().slice(0, 7));
 
@@ -200,7 +200,7 @@ export default function ShoppingPage() {
     setPurchaseDate(localDateValue());
     setPurpose("personal");
     setItemNotes("");
-    setPaidFrom(FINANCE_ACCOUNTS[0]);
+    setPaidFrom("");
     setExpenseCategory("Others");
     setFormOpen(false);
   }
@@ -244,6 +244,11 @@ export default function ShoppingPage() {
       });
 
       if (insertError) throw insertError;
+
+      if (purpose === "personal" && !paidFrom) {
+        setError("Please choose the Finance account used for this purchase.");
+        return;
+      }
 
       if (purpose === "personal") {
         await syncPurchaseExpense(supabase, {
@@ -633,7 +638,8 @@ export default function ShoppingPage() {
                   <>
                     <div>
                       <label style={labelStyle}>Paid From (Finance Account)</label>
-                      <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
+                      <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} required style={inputStyle}>
+                        <option value="">Choose account</option>
                         {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
                       </select>
                     </div>
