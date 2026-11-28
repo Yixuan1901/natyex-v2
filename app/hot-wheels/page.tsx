@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
+import { FINANCE_ACCOUNTS, syncPurchaseExpense } from "../../lib/finance/syncPurchaseExpense";
 
 type Row = Record<string, any>;
 type TabId = "collection" | "resell" | "purchases";
@@ -181,6 +182,7 @@ export default function HotWheelsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [paidFrom, setPaidFrom] = useState<string>(FINANCE_ACCOUNTS[0]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -639,6 +641,23 @@ export default function HotWheelsPage() {
           payload,
           payload.model_id
         );
+
+        if (payload.item_purpose === "own_collection") {
+          try {
+            await syncPurchaseExpense(supabase, {
+              householdId,
+              amount: Number(payload.purchase_price || 0),
+              category: "Entertainment",
+              account: paidFrom,
+              date: payload.purchase_date || getLocalDateString(),
+              remark: `Hot Wheels: ${formValues.model_name.trim()}`,
+            });
+          } catch (syncError) {
+            await supabase.from("hot_wheels_purchases").delete()
+              .eq("id", newPurchase.id).eq("household_id", householdId);
+            throw syncError;
+          }
+        }
 
         const { error: insertError } = await supabase
           .from("hot_wheels_collection_items")
@@ -1589,6 +1608,14 @@ export default function HotWheelsPage() {
                 gap: 16,
               }}
             >
+              {formValues.item_purpose === "own_collection" && (
+                <div style={{ marginBottom: 16, maxWidth: 360 }}>
+                  <label style={labelStyle}>Paid From (Finance Account)</label>
+                  <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
+                    {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+                  </select>
+                </div>
+              )}
               {fieldDefinitions.collection.map(renderField)}
             </div>
 
