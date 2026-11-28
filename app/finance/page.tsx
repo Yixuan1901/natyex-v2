@@ -1269,6 +1269,23 @@ export default function FinancePage() {
   }
 
   return <main style={styles.page}>
+    <a
+  href="/finance-backup"
+  style={{
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "10px 16px",
+    marginBottom: "16px",
+    border: "1px solid #64748b",
+    borderRadius: "8px",
+    color: "inherit",
+    textDecoration: "none",
+    fontWeight: 600,
+    fontSize: "14px",
+  }}
+>
+  Finance Data Backup →
+</a>
     <a href="/" className="module-back-button">← Back to Dashboard</a>
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, marginTop: 22 }}>
       <div><p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p><h1 style={styles.title}>Finance</h1><p style={styles.intro}>Shared finances and financial records.</p></div>
