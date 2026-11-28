@@ -161,6 +161,20 @@ function getDefaultValues(tab: CollectionTabId): Record<string, string> {
   return values;
 }
 
+function getRarity(notes: unknown) {
+  const match = String(notes || "").match(/^\\[\\[Rarity:(main_line|premium)\\]\\]\\s*/);
+  return match?.[1] || "";
+}
+
+function getVisibleNotes(notes: unknown) {
+  return String(notes || "").replace(/^\\[\\[Rarity:(main_line|premium)\\]\\]\\s*/, "");
+}
+
+function withRarity(notes: unknown, rarity: string) {
+  const cleanNotes = getVisibleNotes(notes).trim();
+  return [`[[Rarity:${rarity}]]`, cleanNotes].filter(Boolean).join("\n");
+}
+
 function isResale(item: Row) {
   return item.item_purpose === "for_resale";
 }
@@ -188,6 +202,7 @@ export default function HotWheelsPage() {
   const [notice, setNotice] = useState("");
 
   const [purchaseSort, setPurchaseSort] = useState("date_desc");
+  const [collectionSort, setCollectionSort] = useState("date_desc");
 
   // Monthly Spending
   const [monthlySpendingMonth, setMonthlySpendingMonth] =
@@ -387,6 +402,18 @@ export default function HotWheelsPage() {
       });
     }
 
+    if (activeTab !== "purchases") {
+      rows.sort((a, b) => {
+        if (collectionSort === "name_asc") {
+          return modelName(a.model_id).localeCompare(modelName(b.model_id));
+        }
+        if (collectionSort === "date_asc") {
+          return String(a.purchase_date || "").localeCompare(String(b.purchase_date || ""));
+        }
+        return String(b.purchase_date || "").localeCompare(String(a.purchase_date || ""));
+      });
+    }
+
     if (!term) return rows;
 
     return rows.filter((row) => {
@@ -406,7 +433,7 @@ export default function HotWheelsPage() {
         .toLowerCase()
         .includes(term);
     });
-  }, [data, activeTab, search, purchaseSort]);
+  }, [data, activeTab, search, purchaseSort, collectionSort]);
 
   function openAddForm() {
     if (activeTab === "purchases") return;
@@ -430,9 +457,17 @@ export default function HotWheelsPage() {
         return;
       }
 
+      if (field.name === "rarity") {
+        values[field.name] = getRarity(row.notes);
+        return;
+      }
       const value = row[field.name];
       values[field.name] =
-        value === null || value === undefined ? "" : String(value);
+        value === null || value === undefined
+          ? ""
+          : field.name === "notes"
+            ? getVisibleNotes(value)
+            : String(value);
     });
 
     setError("");
@@ -460,7 +495,7 @@ export default function HotWheelsPage() {
     };
 
     fieldDefinitions.collection.forEach((field) => {
-      if (field.name === "model_name") return;
+      if (field.name === "model_name" || field.name === "rarity") return;
 
       const rawValue = formValues[field.name] ?? "";
 
@@ -479,6 +514,7 @@ export default function HotWheelsPage() {
     }
 
     if (!payload.status) payload.status = "owned";
+    payload.notes = withRarity(payload.notes, formValues.rarity || "");
 
     if (payload.status !== "sold") {
       payload.selling_date = null;
@@ -560,6 +596,11 @@ export default function HotWheelsPage() {
 
     if (!formValues.model_name?.trim()) {
       setError("Please enter a Model Name.");
+      return;
+    }
+
+    if (!formValues.rarity) {
+      setError("Please select a Rarity: Main Line or Premium.");
       return;
     }
 
@@ -832,6 +873,7 @@ export default function HotWheelsPage() {
             <tr style={{ background: "#f3eee7", textAlign: "left" }}>
               {[
                 "Model",
+                "Rarity",
                 "Purchase Price",
                 "Purchase Date",
                 "Status",
@@ -869,6 +911,7 @@ export default function HotWheelsPage() {
                   <td style={tableCellStyle}>
                     <strong>{modelName(row.model_id)}</strong>
                   </td>
+                  <td style={tableCellStyle}>{getRarity(row.notes) === "main_line" ? "Main Line" : getRarity(row.notes) === "premium" ? "Premium" : "—"}</td>
                   <td style={tableCellStyle}>
                     <strong style={{ color: "#a85f40" }}>
                       {money(row.purchase_price)}
@@ -921,9 +964,9 @@ export default function HotWheelsPage() {
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                     }}
-                    title={row.notes || ""}
+                    title={getVisibleNotes(row.notes)}
                   >
-                    {row.notes || "—"}
+                    {getVisibleNotes(row.notes) || "—"}
                   </td>
                   <td style={tableCellStyle}>
                     <div style={{ display: "flex", gap: 7 }}>
@@ -1434,6 +1477,20 @@ export default function HotWheelsPage() {
                 </p>
               )}
             </div>
+
+            {activeTab !== "purchases" && (
+              <div className="settings-card" style={{ marginBottom: 16 }}>
+                <h3 style={{ marginTop: 0 }}>Sort Records</h3>
+                <div style={{ maxWidth: 320 }}>
+                  <label style={labelStyle}>Sort By</label>
+                  <select value={collectionSort} onChange={(event) => setCollectionSort(event.target.value)} style={inputStyle}>
+                    <option value="date_desc">Purchase Date: Newest First</option>
+                    <option value="date_asc">Purchase Date: Oldest First</option>
+                    <option value="name_asc">Name: A to Z</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             {activeTab === "purchases" && (
               <>
