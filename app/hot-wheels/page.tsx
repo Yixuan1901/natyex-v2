@@ -182,7 +182,7 @@ export default function HotWheelsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
-  const [paidFrom, setPaidFrom] = useState<string>(FINANCE_ACCOUNTS[0]);
+  const [paidFrom, setPaidFrom] = useState<string>("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -641,6 +641,12 @@ export default function HotWheelsPage() {
           payload,
           payload.model_id
         );
+
+        if (payload.item_purpose === "own_collection" && !paidFrom) {
+          await supabase.from("hot_wheels_purchases").delete()
+            .eq("id", newPurchase.id).eq("household_id", householdId);
+          throw new Error("Please choose the Finance account used for this purchase.");
+        }
 
         if (payload.item_purpose === "own_collection") {
           try {
@@ -1611,7 +1617,8 @@ export default function HotWheelsPage() {
               {formValues.item_purpose === "own_collection" && (
                 <div style={{ marginBottom: 16, maxWidth: 360 }}>
                   <label style={labelStyle}>Paid From (Finance Account)</label>
-                  <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
+                  <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} required style={inputStyle}>
+                    <option value="">Choose account</option>
                     {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
                   </select>
                 </div>
