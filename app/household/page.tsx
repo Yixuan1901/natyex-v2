@@ -435,7 +435,7 @@ export default function HouseholdPage() {
         await syncPurchaseExpense(supabase, {
           householdId,
           amount: price * quantity,
-          category: item.category === "Food" ? "Groceries" : "Others",
+          category: "Groceries",
           account: paidFrom,
           date: localDateValue(),
           remark: `Household: ${item.name} x${quantity}`,
