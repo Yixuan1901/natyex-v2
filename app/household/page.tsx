@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
+import { FINANCE_ACCOUNTS, syncPurchaseExpense } from "../../lib/finance/syncPurchaseExpense";
 
 type InventoryItem = {
   id: string;
@@ -378,6 +379,20 @@ export default function HouseholdPage() {
     const noteText = window.prompt("Notes (optional):", "");
     if (noteText === null) return;
 
+    let paidFrom = "";
+    if (type === "purchase" && price !== null && price > 0) {
+      const accountText = window.prompt(
+        "Paid from which Finance account? Enter the exact account name:\n" + FINANCE_ACCOUNTS.join("\n"),
+        FINANCE_ACCOUNTS[0]
+      );
+      if (accountText === null) return;
+      paidFrom = accountText.trim();
+      if (!FINANCE_ACCOUNTS.includes(paidFrom as (typeof FINANCE_ACCOUNTS)[number])) {
+        setError("Please enter an account name from the list.");
+        return;
+      }
+    }
+
     try {
       setError("");
       setNotice("");
@@ -407,6 +422,17 @@ export default function HouseholdPage() {
         });
 
       if (transactionError) throw transactionError;
+
+      if (type === "purchase" && price !== null && price > 0) {
+        await syncPurchaseExpense(supabase, {
+          householdId,
+          amount: price * quantity,
+          category: item.category === "Food" ? "Groceries" : "Others",
+          account: paidFrom,
+          date: new Date().toLocaleDateString("en-CA"),
+          remark: `Household: ${item.name} x${quantity}`,
+        });
+      }
 
       const { error: updateError } = await supabase
         .from("household_inventory")
