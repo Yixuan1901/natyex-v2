@@ -42,7 +42,7 @@ export async function syncPurchaseExpense(
   const transactions = data[transactionKey] ? JSON.parse(data[transactionKey] as string) : [];
   const balances = data[balanceKey] ? JSON.parse(data[balanceKey] as string) : {};
   const paidBy = input.account.includes("(Fer)") ? "Fer" : input.account.includes("(YX)") ? "Yi Xuan" : "Yi Xuan";
-  const transactionId = Math.max(Date.now(), ...transactions.map((item: { id?: number }) => Number(item.id) || 0) + 1);
+  const transactionId = Math.max(Date.now(), ...transactions.map((item: { id?: number }) => Number(item.id) || 0)) + 1;
 
   transactions.unshift({
     id: transactionId,
