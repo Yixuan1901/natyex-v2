@@ -84,6 +84,16 @@ const fieldDefinitions: Record<CollectionTabId, Field[]> = {
       placeholder: "Enter Hot Wheels model name",
     },
     {
+      name: "rarity",
+      label: "Rarity",
+      type: "select",
+      required: true,
+      options: [
+        { value: "main_line", label: "Main Line" },
+        { value: "premium", label: "Premium" },
+      ],
+    },
+    {
       name: "item_purpose",
       label: "Purpose",
       type: "select",
