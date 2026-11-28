@@ -428,14 +428,6 @@ export default function ShoppingPage() {
         </div>
 
         <div style={{ marginTop: 16 }}>
-                      <label style={labelStyle}>Paid From (Finance Account)</label>
-            <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
-              {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
-            </select>
-            <label style={labelStyle}>Finance Category</label>
-            <select value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)} style={inputStyle}>
-              {["Food", "Groceries", "Transport", "Entertainment", "Others"].map((categoryName) => <option key={categoryName} value={categoryName}>{categoryName}</option>)}
-            </select>
 <label style={labelStyle}>Purpose</label>
           <select value={item.purpose || "personal"}
             onChange={(event) => updatePurpose(item, event.target.value as Purpose)}
@@ -637,6 +629,22 @@ export default function ShoppingPage() {
                     <option value="buy_for_others">Others</option>
                   </select>
                 </div>
+                {purpose === "personal" && (
+                  <>
+                    <div>
+                      <label style={labelStyle}>Paid From (Finance Account)</label>
+                      <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
+                        {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Finance Category</label>
+                      <select value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)} style={inputStyle}>
+                        {["Food", "Groceries", "Transport", "Entertainment", "Others"].map((categoryName) => <option key={categoryName} value={categoryName}>{categoryName}</option>)}
+                      </select>
+                    </div>
+                  </>
+                )}
                 <div style={{ gridColumn: "1 / -1" }}>
                   <label style={labelStyle}>Notes</label>
                   <input value={itemNotes} onChange={(event) => setItemNotes(event.target.value)}
