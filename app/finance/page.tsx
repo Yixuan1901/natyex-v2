@@ -880,7 +880,19 @@ export default function FinancePage() {
   function renderOverview() {
     const protectedSavingsGoals = goals.reduce((sum, goal) => sum + (Number(goal.saved) || 0), 0);
     const unpaidFixedExpenses = fixedExpenses
-      .filter((item) => !transactions.some((transaction) => transaction.date.startsWith(filterMonth) && transaction.fixedItemId === item.id))
+      .filter((item) => {
+        const normalizedName = item.name.trim().toLowerCase();
+        const hasPaymentRecord = transactions.some((transaction) => {
+          if (transaction.type !== "Expense" || !transaction.date.startsWith(filterMonth)) return false;
+          const matchesFixedItemId = transaction.fixedItemId === item.id;
+          const matchesExpenseName =
+            transaction.category.trim().toLowerCase() === normalizedName ||
+            transaction.remark.trim().toLowerCase() === normalizedName ||
+            transaction.remark.toLowerCase().includes(normalizedName);
+          return matchesFixedItemId || matchesExpenseName;
+        });
+        return !hasPaymentRecord;
+      })
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     const monthlyLeftover =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
