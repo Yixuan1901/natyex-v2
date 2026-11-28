@@ -414,6 +414,7 @@ export default function HotWheelsPage() {
     setError("");
     setNotice("");
     setEditingId(null);
+    setPaidFrom("");
     setFormValues(getDefaultValues(activeTab));
     setFormOpen(true);
   }
@@ -446,6 +447,7 @@ export default function HotWheelsPage() {
 
     setFormOpen(false);
     setEditingId(null);
+    setPaidFrom("");
     setFormValues(
       getDefaultValues(activeTab === "resell" ? "resell" : "collection")
     );
