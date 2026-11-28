@@ -204,8 +204,6 @@ export default function FinancePage() {
   const [toAccount, setToAccount] = useState("");
   const [remark, setRemark] = useState("");
 
-  const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
-  const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
   const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
 
   const [budgetCategory, setBudgetCategory] = useState("");
@@ -559,30 +557,38 @@ export default function FinancePage() {
   function updateFixedExpense(id: string, field: "amount" | "account", value: string) {
     setFixedExpenses((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
   }
-  function addSelectedFixedExpenses() {
-    if (!selectedFixedIds.length) { alert("Please tick at least one fixed expense."); return; }
-    const selected = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id));
-    const alreadyAdded = new Set(transactions.filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId).map((item) => item.fixedItemId));
-    const invalid = selected.find((item) => {
-      const paymentDate = fixedPaymentDates[item.id] || `${filterMonth}-01`;
-      return !item.amount || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0 || !item.account || !paymentDate.startsWith(filterMonth);
-    });
-    if (invalid) { alert(`Please check the date, amount and account for ${invalid.name}.`); return; }
-    const newItems = selected.filter((item) => !alreadyAdded.has(item.id)).map((item, index): Transaction => ({
-      id: Date.now() + index, date: fixedPaymentDates[item.id] || `${filterMonth}-01`,
-      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: fixedPaidBy,
-      belongsTo: "NATYEX", account: item.account, remark: "Monthly fixed expense", fixedItemId: item.id,
-    }));
-    if (!newItems.length) { alert("The selected fixed expenses have already been added for this month."); return; }
-    setBalances((current) =>
-      newItems.reduce(
-        (nextBalances, item) => applyTransactionBalance(nextBalances, item, 1),
-        current
-      )
+  function markFixedExpensePaid(fixedItemId: string) {
+    const paymentDate = today();
+    const paymentMonth = paymentDate.slice(0, 7);
+    if (filterMonth !== paymentMonth) {
+      alert("Please select the current month to mark a fixed expense as paid.");
+      return;
+    }
+    const item = fixedExpenses.find((expense) => expense.id === fixedItemId);
+    if (!item) return;
+    if (!item.amount || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0 || !item.account) {
+      alert("Please enter the amount and account for " + item.name + " first.");
+      return;
+    }
+    const alreadyPaid = transactions.some((transaction) =>
+      transaction.date.startsWith(paymentMonth) && transaction.fixedItemId === fixedItemId
     );
-    setTransactions((current) => [...newItems, ...current]);
-    setSelectedFixedIds([]);
-    alert(`${newItems.length} fixed expense(s) added.`);
+    if (alreadyPaid) return;
+
+    const newTransaction: Transaction = {
+      id: Date.now(),
+      date: paymentDate,
+      type: "Expense",
+      amount: Number(item.amount),
+      category: item.name,
+      paidBy: fixedPaidBy,
+      belongsTo: "NATYEX",
+      account: item.account,
+      remark: "Monthly fixed expense",
+      fixedItemId: item.id,
+    };
+    setBalances((current) => applyTransactionBalance(current, newTransaction, 1));
+    setTransactions((current) => [newTransaction, ...current]);
   }
 
   function saveBudget(event: FormEvent<HTMLFormElement>) {
@@ -849,7 +855,6 @@ export default function FinancePage() {
   }
 
   const alreadyAddedFixedIds = new Set(transactions.filter((item) => item.date.startsWith(filterMonth) && item.fixedItemId).map((item) => item.fixedItemId));
-  const selectedFixedTotal = fixedExpenses.filter((item) => selectedFixedIds.includes(item.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   // Simulator is an estimate only; it never changes the saved loan balance.
   const simulation = useMemo(() => {
@@ -944,28 +949,27 @@ export default function FinancePage() {
 
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Tick the items to add them to this month's transactions.</p></div>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Set each amount and account once. Click Mark as Paid when the payment is made.</p></div>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
-        <div style={{ marginTop: 15, overflowX: "auto" }}><div style={{ minWidth: 690 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(145px,1.3fr) minmax(130px,1fr) minmax(95px,.8fr) minmax(145px,1.2fr) 45px", gap: 8, padding: "8px 6px", borderBottom: "1px solid #e9ede7" }}>
-            {["Fixed Expense", "Payment Date", "Amount (RM)", "Account", "Status"].map((label) => <span key={label} style={styles.fieldLabel}>{label}</span>)}
-          </div>
-          {fixedExpenses.map((item) => {
-            const added = alreadyAddedFixedIds.has(item.id);
-            return <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(145px,1.3fr) minmax(130px,1fr) minmax(95px,.8fr) minmax(145px,1.2fr) 45px", gap: 8, alignItems: "center", padding: 6, borderBottom: "1px solid #f0f2ee" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 7 }}><input type="checkbox" checked={selectedFixedIds.includes(item.id)} disabled={added} onChange={(e) => setSelectedFixedIds((current) => e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /><span style={{ fontSize: 11 }}>{item.name}</span></label>
-              <input style={styles.compactInput} type="date" value={fixedPaymentDates[item.id] ?? `${filterMonth}-01`} onChange={(e) => setFixedPaymentDates((current) => ({ ...current, [item.id]: e.target.value }))} />
-              <input style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} />
-              <select style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select>
-              <span style={{ fontSize: 10, color: added ? "#718b83" : "#a0aaa3" }}>{added ? "Added" : ""}</span>
-            </div>;
-          })}
-        </div></div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginTop: 15 }}>
+        <div style={{ marginTop: 15, marginBottom: 14 }}>
           <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div><p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length}</p><strong style={{ fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong></div><button type="button" style={styles.submit} onClick={addSelectedFixedExpenses}>Add Selected</button></div>
         </div>
+        <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 650 }}>
+          <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
+          <tbody>{fixedExpenses.map((item) => {
+            const paid = alreadyAddedFixedIds.has(item.id);
+            const canMarkPaid = !paid && filterMonth === today().slice(0, 7);
+            return <tr key={item.id}>
+              <td style={styles.td}>{item.name}</td>
+              <td style={{ ...styles.td, minWidth: 110 }}><input aria-label={item.name + " amount"} style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} /></td>
+              <td style={{ ...styles.td, minWidth: 150 }}><select aria-label={item.name + " account"} style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
+              <td style={styles.td}><span style={{ color: paid ? "#718b83" : "#a0aaa3", fontWeight: 600 }}>{paid ? "Paid" : "Unpaid"}</span></td>
+              <td style={styles.td}><button type="button" disabled={!canMarkPaid} style={{ ...styles.submit, opacity: canMarkPaid ? 1 : 0.45, cursor: canMarkPaid ? "pointer" : "not-allowed", whiteSpace: "nowrap" }} onClick={() => markFixedExpensePaid(item.id)}>{paid ? "Paid ✓" : "Mark as Paid"}</button></td>
+            </tr>;
+          })}</tbody>
+        </table></div>
+        {filterMonth !== today().slice(0, 7) && <p style={{ ...styles.muted, marginTop: 12 }}>You can view previous months here. Mark as Paid is available for the current month only.</p>}
       </div>
     </>;
   }
