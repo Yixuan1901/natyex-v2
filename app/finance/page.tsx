@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createClient } from "../../lib/supabase/client";
-import FinanceSyncPanel from "./FinanceSyncPanel";
 
 type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
 type TransactionType = "Income" | "Expense" | "Transfer";
@@ -479,6 +478,30 @@ export default function FinancePage() {
   const manualLiabilityTotal = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
   const netWorth = linkedAccountAssets + linkedFixedDepositAssets + combinedEpfBalance + manualAssetTotal - homeLoanBalance - manualLiabilityTotal;
 
+  function applyTransactionBalance(
+    current: Record<string, number>,
+    item: Transaction,
+    multiplier: number,
+  ): Record<string, number> {
+    const next = { ...current };
+    const amount = Number(item.amount) * multiplier;
+
+    if (item.type === "Income" && item.account) {
+      next[item.account] = (Number(next[item.account]) || 0) + amount;
+    } else if (item.type === "Expense" && item.account) {
+      next[item.account] = (Number(next[item.account]) || 0) - amount;
+    } else if (item.type === "Transfer") {
+      if (item.fromAccount) {
+        next[item.fromAccount] = (Number(next[item.fromAccount]) || 0) - amount;
+      }
+      if (item.toAccount) {
+        next[item.toAccount] = (Number(next[item.toAccount]) || 0) + amount;
+      }
+    }
+
+    return next;
+  }
+
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
     setAmount(""); setCategory(""); setPaidBy("Yi Xuan"); setBelongsTo("NATYEX");
@@ -505,8 +528,18 @@ export default function FinancePage() {
       toAccount: transactionType === "Transfer" ? toAccount : undefined,
       remark: remark.trim(), fixedItemId: existing?.fixedItemId,
     };
-    if (editingTransactionId !== null) setTransactions((current) => current.map((item) => item.id === editingTransactionId ? updated : item));
-    else setTransactions((current) => [updated, ...current]);
+
+    if (existing) {
+      setBalances((current) => {
+        const restored = applyTransactionBalance(current, existing, -1);
+        return applyTransactionBalance(restored, updated, 1);
+      });
+      setTransactions((current) => current.map((item) => item.id === editingTransactionId ? updated : item));
+    } else {
+      setBalances((current) => applyTransactionBalance(current, updated, 1));
+      setTransactions((current) => [updated, ...current]);
+    }
+
     closeTransactionForm();
   }
 
@@ -519,6 +552,10 @@ export default function FinancePage() {
   }
   function deleteTransaction(id: number) {
     if (!window.confirm("Delete this transaction?")) return;
+    const existing = transactions.find((item) => item.id === id);
+    if (existing) {
+      setBalances((current) => applyTransactionBalance(current, existing, -1));
+    }
     setTransactions((current) => current.filter((item) => item.id !== id));
     if (editingTransactionId === id) closeTransactionForm();
   }
@@ -541,6 +578,12 @@ export default function FinancePage() {
       belongsTo: "NATYEX", account: item.account, remark: "Monthly fixed expense", fixedItemId: item.id,
     }));
     if (!newItems.length) { alert("The selected fixed expenses have already been added for this month."); return; }
+    setBalances((current) =>
+      newItems.reduce(
+        (nextBalances, item) => applyTransactionBalance(nextBalances, item, 1),
+        current
+      )
+    );
     setTransactions((current) => [...newItems, ...current]);
     setSelectedFixedIds([]);
     alert(`${newItems.length} fixed expense(s) added.`);
@@ -1344,16 +1387,9 @@ export default function FinancePage() {
 
   return <main style={styles.page}>
     <a href="/" className="module-back-button">← Back to Dashboard</a>
-    <div style={{ marginTop: 16, padding: 14, border: "1px solid #e6e7df", borderRadius: 12, background: "#fff" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: "#526d61" }}>Finance device sync</div>
-      <p style={{ ...styles.muted, margin: "6px 0 0" }}>
-        {syncStatus === "loading" ? "Connecting to your Household..." : syncStatus === "connected" ? "Connected to the shared Household database. Changes are saved for both devices." : syncStatus === "migration-needed" ? "Shared database is not initialized yet. Your existing device data has not been uploaded or changed. Complete the reviewed backup merge before enabling shared data." : "Unable to connect to the shared Household database. Your existing local data has not been uploaded."}
-      </p>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
-        <a href="/finance-backup" style={{ color: "#526d61", fontSize: 12, fontWeight: 600 }}>Finance Data Backup</a>
-      </div>
+    <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
+      <a href="/finance-backup" style={{ color: "#526d61", fontSize: 12, fontWeight: 600 }}>Finance Data Backup</a>
     </div>
-    <section style={styles.section}><FinanceSyncPanel /></section>
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, marginTop: 22 }}>
       <div><p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p><h1 style={styles.title}>Finance</h1><p style={styles.intro}>Shared finances and financial records.</p></div>
       <div style={styles.quickActions}>
