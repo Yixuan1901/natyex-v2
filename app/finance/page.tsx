@@ -104,7 +104,6 @@ const overviewItems = [
   { label: "Monthly Balance", note: "Income − Expenses" },
   { label: "Income", note: "This month" },
   { label: "Expenses", note: "This month" },
-  { label: "Total Savings", note: "Combined savings" },
 ];
 
 const sectionDetails = {
@@ -894,7 +893,6 @@ export default function FinancePage() {
       `RM ${money(totals.income - totals.expenses)}`,
       `RM ${money(totals.income)}`,
       `RM ${money(totals.expenses)}`,
-      `RM ${money(totalSavings + totalFDPrincipal)}`,
     ];
     return <>
       <div style={styles.section}>
