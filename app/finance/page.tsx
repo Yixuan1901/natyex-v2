@@ -101,7 +101,6 @@ const defaultFixedExpenses: FixedExpense[] = [
 
 const overviewItems = [
   { label: "Monthly Leftover", note: "Available to Spend" },
-  { label: "Monthly Balance", note: "Income − Expenses" },
   { label: "Income", note: "This month" },
   { label: "Expenses", note: "This month" },
 ];
@@ -890,7 +889,6 @@ export default function FinancePage() {
       unpaidFixedExpenses;
     const values = [
       `RM ${money(monthlyLeftover)}`,
-      `RM ${money(totals.income - totals.expenses)}`,
       `RM ${money(totals.income)}`,
       `RM ${money(totals.expenses)}`,
     ];
