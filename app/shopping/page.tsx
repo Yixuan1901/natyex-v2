@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
+import { FINANCE_ACCOUNTS, syncPurchaseExpense } from "../../lib/finance/syncPurchaseExpense";
 
 type Row = Record<string, any>;
 type Purpose = "personal" | "work_claim" | "buy_for_others";
@@ -81,6 +82,8 @@ export default function ShoppingPage() {
   const [purchaseDate, setPurchaseDate] = useState(localDateValue());
   const [purpose, setPurpose] = useState<Purpose>("personal");
   const [itemNotes, setItemNotes] = useState("");
+  const [paidFrom, setPaidFrom] = useState<string>(FINANCE_ACCOUNTS[0]);
+  const [expenseCategory, setExpenseCategory] = useState("Others");
   const [selectedMonth, setSelectedMonth] = useState(localDateValue().slice(0, 7));
 
   async function loadData() {
@@ -197,6 +200,8 @@ export default function ShoppingPage() {
     setPurchaseDate(localDateValue());
     setPurpose("personal");
     setItemNotes("");
+    setPaidFrom(FINANCE_ACCOUNTS[0]);
+    setExpenseCategory("Others");
     setFormOpen(false);
   }
 
@@ -239,6 +244,17 @@ export default function ShoppingPage() {
       });
 
       if (insertError) throw insertError;
+
+      if (purpose === "personal") {
+        await syncPurchaseExpense(supabase, {
+          householdId,
+          amount: price,
+          category: expenseCategory,
+          account: paidFrom,
+          date: purchaseDate,
+          remark: `PDD: ${itemName.trim()} x${quantity}`,
+        });
+      }
 
       await loadData();
       resetForm();
@@ -412,7 +428,15 @@ export default function ShoppingPage() {
         </div>
 
         <div style={{ marginTop: 16 }}>
-          <label style={labelStyle}>Purpose</label>
+                      <label style={labelStyle}>Paid From (Finance Account)</label>
+            <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} style={inputStyle}>
+              {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+            </select>
+            <label style={labelStyle}>Finance Category</label>
+            <select value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)} style={inputStyle}>
+              {["Food", "Groceries", "Transport", "Entertainment", "Others"].map((categoryName) => <option key={categoryName} value={categoryName}>{categoryName}</option>)}
+            </select>
+<label style={labelStyle}>Purpose</label>
           <select value={item.purpose || "personal"}
             onChange={(event) => updatePurpose(item, event.target.value as Purpose)}
             style={{ ...inputStyle, maxWidth: 280 }}>
