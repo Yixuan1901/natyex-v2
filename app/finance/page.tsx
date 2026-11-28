@@ -100,6 +100,7 @@ const defaultFixedExpenses: FixedExpense[] = [
 ];
 
 const overviewItems = [
+  { label: "Monthly Leftover", note: "Available to Spend" },
   { label: "Monthly Balance", note: "Income − Expenses" },
   { label: "Income", note: "This month" },
   { label: "Expenses", note: "This month" },
@@ -879,7 +880,17 @@ export default function FinancePage() {
   }, [homeLoan.currentBalance, homeLoan.interestRate, homeLoan.monthlyRepayment, simExtraPayment, simStartDate]);
 
   function renderOverview() {
+    const protectedSavingsGoals = goals.reduce((sum, goal) => sum + (Number(goal.saved) || 0), 0);
+    const unpaidFixedExpenses = fixedExpenses
+      .filter((item) => !transactions.some((transaction) => transaction.date.startsWith(filterMonth) && transaction.fixedItemId === item.id))
+      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const monthlyLeftover =
+      Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
+      totalFDPrincipal -
+      protectedSavingsGoals -
+      unpaidFixedExpenses;
     const values = [
+      `RM ${money(monthlyLeftover)}`,
       `RM ${money(totals.income - totals.expenses)}`,
       `RM ${money(totals.income)}`,
       `RM ${money(totals.expenses)}`,
