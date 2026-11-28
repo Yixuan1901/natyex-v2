@@ -1,6 +1,4 @@
 
-import { createClient } from "../../utils/supabase/client";
-
 export const FINANCE_STORAGE_KEYS = {
   transactions: "natyex-finance-transactions",
   fixedExpenses: "natyex-finance-fixed-expenses",
@@ -19,25 +17,29 @@ export const FINANCE_STORAGE_KEYS = {
 export type FinanceWorkspaceData = Record<string, string | null>;
 
 export function readFinanceLocalData(): FinanceWorkspaceData {
-  const result: FinanceWorkspaceData = {};
+  if (typeof window === "undefined") return {};
 
-  for (const key of Object.values(FINANCE_STORAGE_KEYS)) {
-    result[key] = localStorage.getItem(key);
-  }
+  const data: FinanceWorkspaceData = {};
 
-  return result;
+  Object.values(FINANCE_STORAGE_KEYS).forEach((key) => {
+    data[key] = window.localStorage.getItem(key);
+  });
+
+  return data;
 }
 
 export function writeFinanceLocalData(
   data: FinanceWorkspaceData
 ): void {
-  for (const key of Object.values(FINANCE_STORAGE_KEYS)) {
+  if (typeof window === "undefined") return;
+
+  Object.values(FINANCE_STORAGE_KEYS).forEach((key) => {
     const value = data[key];
 
     if (value !== null && value !== undefined) {
-      localStorage.setItem(key, value);
+      window.localStorage.setItem(key, value);
     }
-  }
+  });
 }
 
 export function getFinanceDataForBackup(): FinanceWorkspaceData {
@@ -48,8 +50,4 @@ export function restoreFinanceBackup(
   data: FinanceWorkspaceData
 ): void {
   writeFinanceLocalData(data);
-}
-
-export function getSupabaseClient() {
-  return createClient();
 }
