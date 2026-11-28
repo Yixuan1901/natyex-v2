@@ -48,13 +48,6 @@ export type FinanceMergePreview = {
   };
 };
 
-type FinanceLegacyBackup = {
-  format: "NATYEX_FINANCE_BACKUP";
-  version: number;
-  exportedAt?: string;
-  data: Record<string, unknown>;
-};
-
 type MergeResult = {
   value: unknown;
   conflicts: FinanceMergeConflict[];
@@ -67,6 +60,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     value !== null &&
     typeof value === "object" &&
     !Array.isArray(value)
+  );
+}
+
+function isFinanceBackupSnapshot(
+  value: unknown,
+): value is FinanceBackupSnapshot {
+  if (!isPlainObject(value)) return false;
+
+  return (
+    value.app === "NATYEX" &&
+    value.module === "Finance" &&
+    value.version === 1 &&
+    (value.device === "Laptop" || value.device === "iPhone") &&
+    isPlainObject(value.data)
   );
 }
 
@@ -101,12 +108,6 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   return stableStringify(a) === stableStringify(b);
 }
 
-/**
- * Values considered empty/default during merging.
- *
- * This allows populated values from one device to be retained
- * when the other device still contains an untouched default.
- */
 function isEmptyValue(value: unknown): boolean {
   if (value === null || value === undefined) return true;
 
@@ -143,13 +144,6 @@ function serializeStoredValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/**
- * A storage key is considered populated when it contains
- * a non-empty array or an object with stored properties.
- *
- * Objects containing zero values are still counted because
- * account balances and EPF opening balances may legitimately be zero.
- */
 function hasStoredData(value: string | null): boolean {
   if (value === null || value.trim() === "") return false;
 
@@ -192,8 +186,6 @@ function normalizeBackupData(
 
     if (typeof rawValue === "string") {
       try {
-        // The original NATYEX backup stores each localStorage
-        // value as a JSON string. Validate and normalize it.
         const parsed = JSON.parse(rawValue);
         normalized[key] = JSON.stringify(parsed);
       } catch {
@@ -205,8 +197,6 @@ function normalizeBackupData(
       continue;
     }
 
-    // Also support snapshots where values are already objects
-    // or arrays instead of JSON strings.
     normalized[key] = JSON.stringify(rawValue);
   }
 
@@ -288,9 +278,6 @@ export function downloadFinanceBackup(
  * 1. New NATYEX Finance snapshots.
  * 2. Original NATYEX_FINANCE_BACKUP version 1 files.
  * 3. Legacy raw Finance data objects.
- *
- * Original backups do not contain a device field.
- * The import panel therefore supplies expectedDevice.
  */
 export function parseFinanceBackup(
   input: string | unknown,
@@ -312,7 +299,6 @@ export function parseFinanceBackup(
   let createdAt = new Date().toISOString();
   let rawData: Record<string, unknown>;
 
-  // New snapshot format.
   if (
     parsed.app === "NATYEX" &&
     parsed.module === "Finance" &&
@@ -324,10 +310,7 @@ export function parseFinanceBackup(
 
     device = parsed.device;
 
-    if (
-      expectedDevice &&
-      expectedDevice !== device
-    ) {
+    if (expectedDevice && expectedDevice !== device) {
       throw new Error(
         `This backup is labelled ${device}, but it was imported into the ${expectedDevice} section.`,
       );
@@ -342,9 +325,7 @@ export function parseFinanceBackup(
     if (typeof parsed.createdAt === "string") {
       createdAt = parsed.createdAt;
     }
-  }
-  // Original NATYEX backup format.
-  else if (
+  } else if (
     parsed.format === "NATYEX_FINANCE_BACKUP" &&
     typeof parsed.version === "number"
   ) {
@@ -364,9 +345,7 @@ export function parseFinanceBackup(
     if (typeof parsed.exportedAt === "string") {
       createdAt = parsed.exportedAt;
     }
-  }
-  // Legacy raw data object.
-  else if (
+  } else if (
     FINANCE_STORAGE_KEYS.some((key) => key in parsed)
   ) {
     if (!expectedDevice) {
@@ -428,7 +407,12 @@ function mergeArray(
     laptopHasIds &&
     iphoneHasIds
   ) {
-    const merged = laptopValue.map((item) => ({ ...item }));
+    // Each item is confirmed to be an object with an ID.
+    // The explicit guard also keeps TypeScript's unknown type safe.
+    const merged: unknown[] = laptopValue.map((item) =>
+      isPlainObject(item) ? { ...item } : item,
+    );
+
     const laptopIndex = new Map<string, number>();
 
     merged.forEach((item, index) => {
@@ -471,10 +455,7 @@ function mergeArray(
     };
   }
 
-  // For arrays without IDs, preserve both sides and remove
-  // exact duplicates. No record is discarded merely because
-  // it lacks an ID.
-  const merged = [...laptopValue];
+  const merged: unknown[] = [...laptopValue];
 
   for (const item of iphoneValue) {
     const exists = merged.some((existing) =>
@@ -504,7 +485,6 @@ function mergeNode(
     };
   }
 
-  // If one side is empty/default, keep the populated value.
   if (isEmptyValue(laptopValue)) {
     return {
       value: iphoneValue,
@@ -577,8 +557,6 @@ function mergeNode(
     };
   }
 
-  // Both sides contain different populated values.
-  // Keep Laptop as the provisional value and require review.
   return {
     value: laptopValue,
     conflicts: [
@@ -596,7 +574,6 @@ function mergeNode(
 
 /**
  * Creates a merge preview only.
- *
  * This function does not write to localStorage or Supabase.
  */
 export function mergeFinanceSnapshots(
@@ -660,25 +637,17 @@ export function mergeFinanceSnapshots(
   };
 }
 
-/**
- * Returns the current browser Finance data for backup.
- */
 export function getFinanceDataForBackup(): FinanceWorkspaceData {
   return readFinanceLocalData();
 }
 
 export type FinanceWriteOptions = {
-  /**
-   * Default false.
-   * Missing/null keys are left untouched unless explicitly enabled.
-   */
   removeMissing?: boolean;
 };
 
 /**
  * Explicit localStorage writer.
- *
- * This function is NOT called by backup import or merge preview.
+ * Not called by backup import or merge preview.
  */
 export function writeFinanceLocalData(
   data: FinanceWorkspaceData,
@@ -705,18 +674,15 @@ export function writeFinanceLocalData(
 
 /**
  * Explicitly restores a supplied backup into the current browser.
- * This function writes localStorage and must only be used after
- * the user has intentionally chosen to restore.
  */
 export function restoreFinanceBackup(
-  backup:
-    | FinanceBackupSnapshot
-    | FinanceWorkspaceData,
+  backup: FinanceBackupSnapshot | FinanceWorkspaceData,
 ): void {
-  const data =
-    "data" in backup
-      ? backup.data
-      : backup;
+  // Use a dedicated type guard rather than relying on "data" in backup.
+  // FinanceWorkspaceData is an open record and may itself contain a "data" key.
+  const data = isFinanceBackupSnapshot(backup)
+    ? backup.data
+    : backup;
 
   writeFinanceLocalData(data);
 }
