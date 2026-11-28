@@ -900,14 +900,6 @@ export default function FinancePage() {
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
         <p style={{ ...styles.muted, marginTop: 12 }}>Net Worth is calculated from account balances, fixed deposits, EPF, manual assets, Home Loan and other manual liabilities.</p>
       </div>
-      <div style={styles.section}>
-        <h2 style={styles.heading}>Monthly Summary</h2>
-        <div style={styles.metricGrid}>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div></div>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div></div>
-        </div>
-      </div>
     </>;
   }
 
