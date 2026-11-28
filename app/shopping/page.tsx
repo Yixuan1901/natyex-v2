@@ -223,6 +223,11 @@ export default function ShoppingPage() {
       return;
     }
 
+    if (purpose === "personal" && !paidFrom) {
+      setError("Please choose the Finance account used for this purchase.");
+      return;
+    }
+
     try {
       setSaving(true);
       setError("");
@@ -244,11 +249,6 @@ export default function ShoppingPage() {
       });
 
       if (insertError) throw insertError;
-
-      if (purpose === "personal" && !paidFrom) {
-        setError("Please choose the Finance account used for this purchase.");
-        return;
-      }
 
       if (purpose === "personal") {
         await syncPurchaseExpense(supabase, {
