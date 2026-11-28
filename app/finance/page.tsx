@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { createClient } from "../../lib/supabase/client";
 import FinanceSyncPanel from "./FinanceSyncPanel";
 
 type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
@@ -99,6 +100,16 @@ const defaultFixedExpenses: FixedExpense[] = [
   { id: "dad", name: "Dad", amount: "", account: "" },
 ];
 
+const overviewItems = [
+  { label: "Monthly Balance", note: "Income − Expenses" },
+  { label: "Income", note: "This month" },
+  { label: "Expenses", note: "This month" },
+  { label: "Total Savings", note: "Combined savings" },
+  { label: "EPF", note: "Fer + Yi Xuan" },
+  { label: "Home Loan Balance", note: "Outstanding balance" },
+  { label: "Net Worth", note: "Assets − Liabilities" },
+];
+
 const sectionDetails = {
   "Assets & Liabilities": { description: "Keep track of assets, liabilities and the overall financial position.", details: ["Assets", "Liabilities", "Overall Financial Position", "Net Worth"] },
 };
@@ -179,8 +190,11 @@ export default function FinancePage() {
   const [positionRemark, setPositionRemark] = useState("");
   const [editingPositionId, setEditingPositionId] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<"loading" | "connected" | "migration-needed" | "error">("loading");
+  const [syncHouseholdId, setSyncHouseholdId] = useState<string | null>(null);
+  const [syncUserId, setSyncUserId] = useState<string | null>(null);
+  const skipNextSyncWrite = useRef(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
-  const [filterAccount, setFilterAccount] = useState("All Accounts");
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -197,6 +211,7 @@ export default function FinancePage() {
 
   const [selectedFixedIds, setSelectedFixedIds] = useState<string[]>([]);
   const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
+  const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
 
   const [budgetCategory, setBudgetCategory] = useState("");
   const [budgetAmount, setBudgetAmount] = useState("");
@@ -261,7 +276,52 @@ export default function FinancePage() {
   const [editModal, setEditModal] = useState<EditModal>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    async function loadFinance() {
     try {
+      try {
+      const supabase = createClient();
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) {
+        window.location.href = "/login";
+        return;
+      }
+      const { data: membership, error: membershipError } = await supabase
+        .from("household_members")
+        .select("household_id")
+        .eq("user_id", authData.user.id)
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership?.household_id) throw new Error("No active household found for your account.");
+      const householdId = membership.household_id as string;
+      const { data: workspace, error: workspaceError } = await supabase
+        .from("finance_workspace_data")
+        .select("data")
+        .eq("household_id", householdId)
+        .maybeSingle();
+      if (workspaceError) throw workspaceError;
+      if (cancelled) return;
+      setSyncHouseholdId(householdId);
+      setSyncUserId(authData.user.id);
+      if (workspace?.data && typeof workspace.data === "object") {
+        const sharedData = workspace.data as Record<string, string | null>;
+        Object.values(STORAGE).forEach((key) => {
+          const value = sharedData[key];
+          if (typeof value === "string") localStorage.setItem(key, value);
+          else localStorage.removeItem(key);
+        });
+        skipNextSyncWrite.current = true;
+        setSyncStatus("connected");
+      } else {
+        // No shared row yet: keep this device's local data visible, but never upload it automatically.
+        setSyncStatus("migration-needed");
+      }
+      } catch (syncError) {
+        console.error("Unable to connect to shared Finance data. Loading this device's local data instead.", syncError);
+        if (!cancelled) setSyncStatus("error");
+      }
       const read = (key: string) => localStorage.getItem(key);
       const savedTransactions = read(STORAGE.transactions);
       const savedFixedExpenses = read(STORAGE.fixedExpenses);
@@ -319,10 +379,14 @@ export default function FinancePage() {
         balanceAfterPayment: item.balanceAfterPayment === undefined || item.balanceAfterPayment === null ? null : Number(item.balanceAfterPayment),
         principal: Number(item.principal ?? 0), interest: Number(item.interest ?? 0), remark: String(item.remark ?? ""),
       })));
-    } catch {
-      console.error("Unable to load Finance data.");
+    } catch (error) {
+      console.error("Unable to load Finance data.", error);
+      if (!cancelled) setSyncStatus("error");
     }
-    setLoaded(true);
+    if (!cancelled) setLoaded(true);
+    }
+    void loadFinance();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -345,6 +409,29 @@ export default function FinancePage() {
     }
   }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded]);
 
+  // Shared writes are enabled only when a shared row was already loaded from Supabase.
+  // A missing row stays migration-pending; local data is never uploaded automatically.
+  useEffect(() => {
+    if (!loaded || syncStatus !== "connected" || !syncHouseholdId || !syncUserId) return;
+    if (skipNextSyncWrite.current) {
+      skipNextSyncWrite.current = false;
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      const data: Record<string, string | null> = {};
+      Object.values(STORAGE).forEach((key) => { data[key] = localStorage.getItem(key); });
+      const supabase = createClient();
+      const { error } = await supabase.from("finance_workspace_data").upsert({
+        household_id: syncHouseholdId,
+        data,
+        updated_at: new Date().toISOString(),
+        updated_by: syncUserId,
+      }, { onConflict: "household_id" });
+      if (error) console.error("Unable to sync Finance data.", error);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded, syncStatus, syncHouseholdId, syncUserId]);
+
   const visibleTransactions = useMemo(
     () => transactions.filter((item) => item.date.startsWith(filterMonth))
       .filter((item) => activeView === "NATYEX" || item.belongsTo === activeView)
@@ -357,23 +444,6 @@ export default function FinancePage() {
     if (item.type === "Expense") result.expenses += item.amount;
     return result;
   }, { income: 0, expenses: 0 }), [visibleTransactions]);
-
-  const accountFilteredTransactions = useMemo(() => visibleTransactions.filter((item) => {
-    if (filterAccount === "All Accounts") return true;
-    if (item.type === "Transfer") return item.fromAccount === filterAccount || item.toAccount === filterAccount;
-    return item.account === filterAccount;
-  }), [visibleTransactions, filterAccount]);
-
-  const transactionTabTotals = useMemo(() => accountFilteredTransactions.reduce((result, item) => {
-    if (item.type === "Income") result.income += item.amount;
-    if (item.type === "Expense") result.expenses += item.amount;
-    return result;
-  }, { income: 0, expenses: 0 }), [accountFilteredTransactions]);
-
-  const protectedSavingsTotal = goals.reduce((sum, item) => sum + Math.max(0, Number(item.saved) || 0), 0);
-  const unpaidFixedExpensesTotal = fixedExpenses
-    .filter((item) => !transactions.some((transaction) => transaction.date.startsWith(filterMonth) && transaction.fixedItemId === item.id))
-    .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
 
   const monthlyBudgets = useMemo(() => budgets.filter((item) => item.month === filterMonth), [budgets, filterMonth]);
   const expenseBreakdown = useMemo(() => {
@@ -408,7 +478,6 @@ export default function FinancePage() {
   const manualAssetTotal = manualPositions.filter((item) => item.type === "Asset").reduce((sum, item) => sum + item.value, 0);
   const manualLiabilityTotal = manualPositions.filter((item) => item.type === "Liability").reduce((sum, item) => sum + item.value, 0);
   const netWorth = linkedAccountAssets + linkedFixedDepositAssets + combinedEpfBalance + manualAssetTotal - homeLoanBalance - manualLiabilityTotal;
-  const availableToSpend = linkedAccountAssets + linkedFixedDepositAssets - protectedSavingsTotal - unpaidFixedExpensesTotal;
 
   function resetTransactionForm() {
     setEditingTransactionId(null); setTransactionType("Expense"); setDate(today());
@@ -431,7 +500,7 @@ export default function FinancePage() {
     const updated: Transaction = {
       id: editingTransactionId ?? Date.now(), date, type: transactionType, amount: numericAmount,
       category: transactionType === "Expense" ? category : transactionType === "Income" ? category.trim() || "Income" : "Transfer",
-      paidBy: existing?.paidBy || "—", belongsTo, account: transactionType === "Transfer" ? "" : account,
+      paidBy, belongsTo, account: transactionType === "Transfer" ? "" : account,
       fromAccount: transactionType === "Transfer" ? fromAccount : undefined,
       toAccount: transactionType === "Transfer" ? toAccount : undefined,
       remark: remark.trim(), fixedItemId: existing?.fixedItemId,
@@ -444,7 +513,7 @@ export default function FinancePage() {
   function editTransaction(item: Transaction) {
     setEditingTransactionId(item.id); setTransactionType(item.type); setDate(item.date);
     setAmount(String(item.amount)); setCategory(item.category === "Transfer" ? "" : item.category);
-    setPaidBy(item.paidBy || "—"); setBelongsTo(item.belongsTo); setAccount(item.account || "");
+    setPaidBy(item.paidBy); setBelongsTo(item.belongsTo); setAccount(item.account || "");
     setFromAccount(item.fromAccount || ""); setToAccount(item.toAccount || "");
     setRemark(item.remark || ""); setIsFormOpen(true);
   }
@@ -468,7 +537,7 @@ export default function FinancePage() {
     if (invalid) { alert(`Please check the date, amount and account for ${invalid.name}.`); return; }
     const newItems = selected.filter((item) => !alreadyAdded.has(item.id)).map((item, index): Transaction => ({
       id: Date.now() + index, date: fixedPaymentDates[item.id] || `${filterMonth}-01`,
-      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: "—",
+      type: "Expense", amount: Number(item.amount), category: item.name, paidBy: fixedPaidBy,
       belongsTo: "NATYEX", account: item.account, remark: "Monthly fixed expense", fixedItemId: item.id,
     }));
     if (!newItems.length) { alert("The selected fixed expenses have already been added for this month."); return; }
@@ -770,24 +839,30 @@ export default function FinancePage() {
   }, [homeLoan.currentBalance, homeLoan.interestRate, homeLoan.monthlyRepayment, simExtraPayment, simStartDate]);
 
   function renderOverview() {
+    const values = [
+      `RM ${money(totals.income - totals.expenses)}`,
+      `RM ${money(totals.income)}`,
+      `RM ${money(totals.expenses)}`,
+      `RM ${money(totalSavings + totalFDPrincipal)}`,
+      `RM ${money(combinedEpfBalance)}`,
+      homeLoan.bank ? `RM ${money(homeLoanBalance)}` : "—",
+      `RM ${money(netWorth)}`,
+    ];
     return <>
       <div style={styles.section}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <h2 style={styles.heading}>Financial Overview</h2>
+          <h2 style={styles.heading}>Combined Financial Overview</h2>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
-        <div style={styles.metricGrid}>
-          <article style={styles.metricCard}><div style={styles.metricLabel}>Monthly Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div><div style={styles.muted}>Income − Expenses</div></article>
-          <article style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div><div style={styles.muted}>This month</div></article>
-          <article style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div><div style={styles.muted}>This month</div></article>
-        </div>
+        <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
+        <p style={{ ...styles.muted, marginTop: 12 }}>Net Worth is calculated from account balances, fixed deposits, EPF, manual assets, Home Loan and other manual liabilities.</p>
       </div>
-      <div style={{ ...styles.panel, marginTop: 16, border: "1px solid #dce7df", background: "#f7faf7" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
-          <div><div style={styles.metricLabel}>AVAILABLE TO SPEND</div><div style={{ ...styles.metricValue, fontSize: 30, color: availableToSpend >= 0 ? "#526d61" : "#a56c62", marginTop: 8 }}>RM {money(availableToSpend)}</div><p style={{ ...styles.muted, margin: "6px 0 0" }}>Cash, bank and fixed deposits after protecting savings and unpaid fixed expenses.</p></div>
-          <div style={{ minWidth: 230, flex: "0 1 330px" }}>
-            {[ ["Cash + Bank", linkedAccountAssets], ["Fixed Deposits", linkedFixedDepositAssets], ["Protected Savings Goals", -protectedSavingsTotal], ["Unpaid Fixed Expenses", -unpaidFixedExpensesTotal] ].map(([label, value]) => <div key={String(label)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", borderBottom: "1px solid #e5ece6", fontSize: 12 }}><span style={styles.muted}>{label}</span><strong>RM {money(Number(value))}</strong></div>)}
-          </div>
+      <div style={styles.section}>
+        <h2 style={styles.heading}>Monthly Summary</h2>
+        <div style={styles.metricGrid}>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Income</div><div style={styles.metricValue}>RM {money(totals.income)}</div></div>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div>
+          <div style={styles.metricCard}><div style={styles.metricLabel}>Balance</div><div style={styles.metricValue}>RM {money(totals.income - totals.expenses)}</div></div>
         </div>
       </div>
     </>;
@@ -797,20 +872,17 @@ export default function FinancePage() {
     return <>
       <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10 }}>
-            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-          </div>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {visibleTransactions.length} records</p></div>
+          <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
-        <div style={styles.metricGrid}>{[["Income", transactionTabTotals.income], ["Expenses", transactionTabTotals.expenses], ["Balance", transactionTabTotals.income - transactionTabTotals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
+        <div style={styles.metricGrid}>{[["Income", totals.income], ["Expenses", totals.expenses], ["Balance", totals.income - totals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
-          <table style={{ ...styles.table, minWidth: 760 }}>
-            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
-            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this month and account.</td></tr> :
-              accountFilteredTransactions.map((item) => <tr key={item.id}>
+          <table style={{ ...styles.table, minWidth: 850 }}>
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+            <tbody>{visibleTransactions.length === 0 ? <tr><td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions recorded for this month.</td></tr> :
+              visibleTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
-                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.belongsTo}</td>
+                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.paidBy}</td><td style={styles.td}>{item.belongsTo}</td>
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
                 <td style={styles.td}>{item.remark || "—"}</td>
                 <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
@@ -844,6 +916,7 @@ export default function FinancePage() {
           })}
         </div></div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginTop: 15 }}>
+          <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div><p style={{ ...styles.muted, margin: "0 0 3px" }}>Selected: {selectedFixedIds.length}</p><strong style={{ fontSize: 13 }}>RM {money(selectedFixedTotal)}</strong></div><button type="button" style={styles.submit} onClick={addSelectedFixedExpenses}>Add Selected</button></div>
         </div>
       </div>
@@ -1270,24 +1343,17 @@ export default function FinancePage() {
   }
 
   return <main style={styles.page}>
-    <a
-  href="/finance-backup"
-  style={{
-    display: "inline-flex",
-    alignItems: "center",
-    padding: "10px 16px",
-    marginBottom: "16px",
-    border: "1px solid #64748b",
-    borderRadius: "8px",
-    color: "inherit",
-    textDecoration: "none",
-    fontWeight: 600,
-    fontSize: "14px",
-  }}
->
-  Finance Data Backup →
-</a>
     <a href="/" className="module-back-button">← Back to Dashboard</a>
+    <div style={{ marginTop: 16, padding: 14, border: "1px solid #e6e7df", borderRadius: 12, background: "#fff" }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: "#526d61" }}>Finance device sync</div>
+      <p style={{ ...styles.muted, margin: "6px 0 0" }}>
+        {syncStatus === "loading" ? "Connecting to your Household..." : syncStatus === "connected" ? "Connected to the shared Household database. Changes are saved for both devices." : syncStatus === "migration-needed" ? "Shared database is not initialized yet. Your existing device data has not been uploaded or changed. Complete the reviewed backup merge before enabling shared data." : "Unable to connect to the shared Household database. Your existing local data has not been uploaded."}
+      </p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+        <a href="/finance-backup" style={{ color: "#526d61", fontSize: 12, fontWeight: 600 }}>Finance Data Backup</a>
+      </div>
+    </div>
+    <section style={styles.section}><FinanceSyncPanel /></section>
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, marginTop: 22 }}>
       <div><p style={styles.eyebrow}>FINANCIAL MANAGEMENT</p><h1 style={styles.title}>Finance</h1><p style={styles.intro}>Shared finances and financial records.</p></div>
       <div style={styles.quickActions}>
@@ -1296,8 +1362,6 @@ export default function FinancePage() {
         <button type="button" style={{ ...styles.actionButton, background: "#b69a62" }} onClick={() => startQuickAction("Transfer")}>↔ Transfer</button>
       </div>
     </header>
-    
-    <FinanceSyncPanel />
 
     <section style={styles.section}><div style={styles.panel}>
       <h2 style={{ fontSize: 14, margin: "0 0 12px" }}>Financial View</h2>
@@ -1336,6 +1400,7 @@ export default function FinancePage() {
               <label style={styles.field}><span style={styles.fieldLabel}>From Account</span><select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required><option value="">Choose source account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label style={styles.field}><span style={styles.fieldLabel}>To Account</span><select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required><option value="">Choose destination account</option>{accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
             </> : <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>}
+            <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={paidBy} onChange={(e) => setPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
             <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
             <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" /></label>
           </div>
