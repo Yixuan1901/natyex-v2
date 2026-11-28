@@ -89,7 +89,7 @@ const fieldDefinitions: Record<CollectionTabId, Field[]> = {
       type: "select",
       required: true,
       options: [
-        { value: "main_line", label: "Main Line" },
+        { value: "main_line", label: "Main" },
         { value: "premium", label: "Premium" },
       ],
     },
@@ -615,7 +615,7 @@ export default function HotWheelsPage() {
     }
 
     if (!formValues.rarity) {
-      setError("Please select a Rarity: Main Line or Premium.");
+      setError("Please select a Rarity: Main or Premium.");
       return;
     }
 
@@ -926,7 +926,7 @@ export default function HotWheelsPage() {
                   <td style={tableCellStyle}>
                     <strong>{modelName(row.model_id)}</strong>
                   </td>
-                  <td style={tableCellStyle}>{getRarity(row.notes) === "main_line" ? "Main Line" : getRarity(row.notes) === "premium" ? "Premium" : "—"}</td>
+                  <td style={tableCellStyle}>{getRarity(row.notes) === "main_line" ? "Main" : getRarity(row.notes) === "premium" ? "Premium" : "—"}</td>
                   <td style={tableCellStyle}>
                     <strong style={{ color: "#a85f40" }}>
                       {money(row.purchase_price)}
