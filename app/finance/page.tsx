@@ -104,9 +104,6 @@ const overviewItems = [
   { label: "Income", note: "This month" },
   { label: "Expenses", note: "This month" },
   { label: "Total Savings", note: "Combined savings" },
-  { label: "EPF", note: "Fer + Yi Xuan" },
-  { label: "Home Loan Balance", note: "Outstanding balance" },
-  { label: "Net Worth", note: "Assets − Liabilities" },
 ];
 
 const sectionDetails = {
@@ -887,9 +884,6 @@ export default function FinancePage() {
       `RM ${money(totals.income)}`,
       `RM ${money(totals.expenses)}`,
       `RM ${money(totalSavings + totalFDPrincipal)}`,
-      `RM ${money(combinedEpfBalance)}`,
-      homeLoan.bank ? `RM ${money(homeLoanBalance)}` : "—",
-      `RM ${money(netWorth)}`,
     ];
     return <>
       <div style={styles.section}>
@@ -898,7 +892,6 @@ export default function FinancePage() {
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
-        <p style={{ ...styles.muted, marginTop: 12 }}>Net Worth is calculated from account balances, fixed deposits, EPF, manual assets, Home Loan and other manual liabilities.</p>
       </div>
     </>;
   }
