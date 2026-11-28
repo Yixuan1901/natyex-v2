@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import FinanceSyncPanel from "./FinanceSyncPanel";
 
 type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
 type TransactionType = "Income" | "Expense" | "Transfer";
@@ -1295,6 +1296,8 @@ export default function FinancePage() {
         <button type="button" style={{ ...styles.actionButton, background: "#b69a62" }} onClick={() => startQuickAction("Transfer")}>↔ Transfer</button>
       </div>
     </header>
+    
+    <FinanceSyncPanel />
 
     <section style={styles.section}><div style={styles.panel}>
       <h2 style={{ fontSize: 14, margin: "0 0 12px" }}>Financial View</h2>
