@@ -391,7 +391,7 @@ export default function HouseholdPage() {
     if (type === "purchase" && price !== null && price > 0) {
       const accountText = window.prompt(
         "Paid from which Finance account? Enter the exact account name:\n" + FINANCE_ACCOUNTS.join("\n"),
-        FINANCE_ACCOUNTS[0]
+        ""
       );
       if (accountText === null) return;
       paidFrom = accountText.trim();
