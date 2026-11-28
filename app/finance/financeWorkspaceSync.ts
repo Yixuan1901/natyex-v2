@@ -1,5 +1,5 @@
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "../../utils/supabase/client";
 
 export const FINANCE_STORAGE_KEYS = {
   transactions: "natyex-finance-transactions",
