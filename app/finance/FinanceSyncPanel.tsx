@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
+import { createClient } from "../../lib/supabase/client";
 import {
   downloadFinanceBackup,
   mergeFinanceSnapshots,
@@ -65,6 +66,11 @@ export default function FinanceSyncPanel() {
     null
   );
 
+  const [backupsPreserved, setBackupsPreserved] = useState(false);
+  const [conflictsReviewed, setConflictsReviewed] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploaded, setUploaded] = useState(false);
+
   async function importBackup(
     event: ChangeEvent<HTMLInputElement>,
     device: FinanceDevice
@@ -76,6 +82,9 @@ export default function FinanceSyncPanel() {
     setError("");
     setMessage("");
     setPreview(null);
+    setUploaded(false);
+    setBackupsPreserved(false);
+    setConflictsReviewed(false);
 
     try {
       const content = await file.text();
@@ -96,7 +105,6 @@ export default function FinanceSyncPanel() {
       );
     }
 
-    // Allow the same file to be selected again if needed.
     event.target.value = "";
   }
 
@@ -104,6 +112,9 @@ export default function FinanceSyncPanel() {
     setError("");
     setMessage("");
     setPreview(null);
+    setUploaded(false);
+    setBackupsPreserved(false);
+    setConflictsReviewed(false);
 
     if (!laptop || !iphone) {
       setError("Please import both Laptop and iPhone backups first.");
@@ -175,6 +186,116 @@ export default function FinanceSyncPanel() {
     setError("");
     setMessage("");
     setExpandedConflict(null);
+    setBackupsPreserved(false);
+    setConflictsReviewed(false);
+    setUploaded(false);
+  }
+
+  async function uploadMergedFinanceData() {
+    if (!preview || !laptop || !iphone) {
+      setError("Please import both backups and generate a preview first.");
+      return;
+    }
+
+    if (!backupsPreserved) {
+      setError("Please confirm that both original backups are safely preserved.");
+      return;
+    }
+
+    if (!conflictsReviewed) {
+      setError("Please confirm that you have reviewed the merge preview.");
+      return;
+    }
+
+    if (preview.summary.unresolvedCount > 0) {
+      setError(
+        `There are ${preview.summary.unresolvedCount} unresolved conflicts. Please resolve them before uploading.`
+      );
+      return;
+    }
+
+    if (uploaded) {
+      setError("This merge has already been uploaded.");
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const supabase = createClient();
+
+      // 1. Confirm the current authenticated user.
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError || !authData.user) {
+        window.location.href = "/login";
+        return;
+      }
+
+      // 2. Retrieve the user's active household dynamically.
+      const { data: membership, error: membershipError } =
+        await supabase
+          .from("household_members")
+          .select("household_id")
+          .eq("user_id", authData.user.id)
+          .eq("status", "active")
+          .limit(1)
+          .maybeSingle();
+
+      if (membershipError) throw membershipError;
+
+      if (!membership?.household_id) {
+        throw new Error(
+          "No active household found for your account."
+        );
+      }
+
+      const householdId = membership.household_id;
+
+      // 3. Check whether Finance cloud data already exists.
+      // Never overwrite an existing cloud record during initial migration.
+      const { data: existingRecord, error: checkError } =
+        await supabase
+          .from("finance_workspace_data")
+          .select("household_id")
+          .eq("household_id", householdId)
+          .maybeSingle();
+
+      if (checkError) throw checkError;
+
+      if (existingRecord) {
+        throw new Error(
+          "Finance cloud data already exists. Upload cancelled to protect the existing data."
+        );
+      }
+
+      // 4. Insert the reviewed merged data for this household.
+      const { error: insertError } = await supabase
+        .from("finance_workspace_data")
+        .insert({
+          household_id: householdId,
+          data: preview.data,
+          updated_by: authData.user.id,
+        });
+
+      if (insertError) throw insertError;
+
+      setUploaded(true);
+      setMessage(
+        "Finance data successfully uploaded to Supabase. Please refresh this page to load the shared Finance data."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to upload Finance data to Supabase."
+      );
+    } finally {
+      setUploading(false);
+    }
   }
 
   return (
@@ -212,22 +333,21 @@ export default function FinanceSyncPanel() {
               lineHeight: 1.6,
             }}
           >
-            Prepare and compare both device backups before enabling shared
-            Finance data.
+            Review both device backups and initialise shared Finance data.
           </p>
         </div>
 
         <span
           style={{
-            background: "#f5f0e4",
-            color: "#967b43",
+            background: uploaded ? "#eaf3eb" : "#f5f0e4",
+            color: uploaded ? "#526d61" : "#967b43",
             borderRadius: 20,
             padding: "6px 10px",
             fontSize: 10,
             fontWeight: 700,
           }}
         >
-          PREVIEW MODE
+          {uploaded ? "UPLOADED" : "PREVIEW MODE"}
         </span>
       </div>
 
@@ -242,9 +362,9 @@ export default function FinanceSyncPanel() {
           color: "#66766d",
         }}
       >
-        Import the original backup from each device. Keep both original files
-        safely stored. This process does not overwrite your current Finance
-        records or upload anything to Supabase.
+        Import the original backup from each device. Both original files
+        must be preserved. No data is uploaded until you confirm the
+        reviewed merge.
       </div>
 
       <div
@@ -282,12 +402,15 @@ export default function FinanceSyncPanel() {
               ...buttonStyle,
               display: "inline-block",
               marginTop: 10,
+              cursor: uploaded ? "not-allowed" : "pointer",
+              opacity: uploaded ? 0.5 : 1,
             }}
           >
             Import Laptop Backup
             <input
               type="file"
               accept=".json,application/json"
+              disabled={uploaded}
               style={{ display: "none" }}
               onChange={(event) => importBackup(event, "Laptop")}
             />
@@ -343,12 +466,15 @@ export default function FinanceSyncPanel() {
               ...buttonStyle,
               display: "inline-block",
               marginTop: 10,
+              cursor: uploaded ? "not-allowed" : "pointer",
+              opacity: uploaded ? 0.5 : 1,
             }}
           >
             Import iPhone Backup
             <input
               type="file"
               accept=".json,application/json"
+              disabled={uploaded}
               style={{ display: "none" }}
               onChange={(event) => importBackup(event, "iPhone")}
             />
@@ -425,9 +551,9 @@ export default function FinanceSyncPanel() {
             background: "#526d61",
             borderColor: "#526d61",
             color: "#ffffff",
-            opacity: laptop && iphone ? 1 : 0.5,
+            opacity: laptop && iphone && !uploaded ? 1 : 0.5,
           }}
-          disabled={!laptop || !iphone}
+          disabled={!laptop || !iphone || uploaded}
           onClick={createPreview}
         >
           Generate Merge Preview
@@ -436,6 +562,7 @@ export default function FinanceSyncPanel() {
         <button
           type="button"
           style={buttonStyle}
+          disabled={uploading || uploaded}
           onClick={resetImports}
         >
           Reset Imported Backups
@@ -507,8 +634,7 @@ export default function FinanceSyncPanel() {
                 }}
               >
                 These fields differ between the two devices. The proposed
-                value is provisional only. No conflict is considered
-                approved.
+                value is provisional only.
               </p>
 
               <div style={{ display: "grid", gap: 8 }}>
@@ -578,77 +704,47 @@ export default function FinanceSyncPanel() {
                           marginTop: 12,
                         }}
                       >
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              marginBottom: 5,
-                            }}
-                          >
-                            Laptop value
+                        {[
+                          {
+                            label: "Laptop value",
+                            value: conflict.laptopValue,
+                            background: "#f7f8f5",
+                          },
+                          {
+                            label: "iPhone value",
+                            value: conflict.iphoneValue,
+                            background: "#f7f8f5",
+                          },
+                          {
+                            label: "Provisional value",
+                            value: conflict.proposedValue,
+                            background: "#f5f0e4",
+                          },
+                        ].map((item) => (
+                          <div key={item.label}>
+                            <div
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                marginBottom: 5,
+                              }}
+                            >
+                              {item.label}
+                            </div>
+                            <pre
+                              style={{
+                                whiteSpace: "pre-wrap",
+                                overflowWrap: "anywhere",
+                                background: item.background,
+                                padding: 9,
+                                borderRadius: 7,
+                                fontSize: 10,
+                              }}
+                            >
+                              {displayValue(item.value)}
+                            </pre>
                           </div>
-                          <pre
-                            style={{
-                              whiteSpace: "pre-wrap",
-                              overflowWrap: "anywhere",
-                              background: "#f7f8f5",
-                              padding: 9,
-                              borderRadius: 7,
-                              fontSize: 10,
-                            }}
-                          >
-                            {displayValue(conflict.laptopValue)}
-                          </pre>
-                        </div>
-
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              marginBottom: 5,
-                            }}
-                          >
-                            iPhone value
-                          </div>
-                          <pre
-                            style={{
-                              whiteSpace: "pre-wrap",
-                              overflowWrap: "anywhere",
-                              background: "#f7f8f5",
-                              padding: 9,
-                              borderRadius: 7,
-                              fontSize: 10,
-                            }}
-                          >
-                            {displayValue(conflict.iphoneValue)}
-                          </pre>
-                        </div>
-
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              marginBottom: 5,
-                            }}
-                          >
-                            Provisional value
-                          </div>
-                          <pre
-                            style={{
-                              whiteSpace: "pre-wrap",
-                              overflowWrap: "anywhere",
-                              background: "#f5f0e4",
-                              padding: 9,
-                              borderRadius: 7,
-                              fontSize: 10,
-                            }}
-                          >
-                            {displayValue(conflict.proposedValue)}
-                          </pre>
-                        </div>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -675,6 +771,115 @@ export default function FinanceSyncPanel() {
             Export Merge Preview JSON
           </button>
 
+          <div
+            style={{
+              border: "1px solid #e5e9e4",
+              borderRadius: 10,
+              padding: 13,
+              marginTop: 18,
+              display: "grid",
+              gap: 12,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 700 }}>
+              Confirm Before Uploading
+            </div>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 9,
+                fontSize: 11,
+                lineHeight: 1.6,
+                cursor: uploaded ? "default" : "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={backupsPreserved}
+                disabled={uploaded || uploading}
+                onChange={(event) =>
+                  setBackupsPreserved(event.target.checked)
+                }
+              />
+              I have safely preserved both original Laptop and iPhone backup
+              files.
+            </label>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 9,
+                fontSize: 11,
+                lineHeight: 1.6,
+                cursor: uploaded ? "default" : "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={conflictsReviewed}
+                disabled={uploaded || uploading}
+                onChange={(event) =>
+                  setConflictsReviewed(event.target.checked)
+                }
+              />
+              I have reviewed the merge preview and approve the proposed
+              merged data for initial upload.
+            </label>
+
+            <button
+              type="button"
+              disabled={
+                uploading ||
+                uploaded ||
+                !backupsPreserved ||
+                !conflictsReviewed ||
+                preview.summary.unresolvedCount > 0
+              }
+              onClick={uploadMergedFinanceData}
+              style={{
+                ...buttonStyle,
+                background: "#526d61",
+                borderColor: "#526d61",
+                color: "#ffffff",
+                opacity:
+                  uploading ||
+                  uploaded ||
+                  !backupsPreserved ||
+                  !conflictsReviewed ||
+                  preview.summary.unresolvedCount > 0
+                    ? 0.5
+                    : 1,
+                cursor:
+                  uploading ||
+                  uploaded ||
+                  !backupsPreserved ||
+                  !conflictsReviewed ||
+                  preview.summary.unresolvedCount > 0
+                    ? "not-allowed"
+                    : "pointer",
+              }}
+            >
+              {uploading
+                ? "Uploading to Supabase..."
+                : uploaded
+                  ? "Finance Data Uploaded"
+                  : "Confirm Merge & Upload to Supabase"}
+            </button>
+
+            {uploaded && (
+              <button
+                type="button"
+                style={buttonStyle}
+                onClick={() => window.location.reload()}
+              >
+                Refresh Finance Page
+              </button>
+            )}
+          </div>
+
           <p
             style={{
               fontSize: 10,
@@ -683,8 +888,10 @@ export default function FinanceSyncPanel() {
               marginTop: 12,
             }}
           >
-            Exporting this preview does not approve it. Deletion history and
-            records without stable IDs still require careful review.
+            Upload creates the initial cloud record only. If a Finance cloud
+            record already exists, the upload is stopped to protect it.
+            Importing and previewing backups never changes localStorage or
+            Supabase.
           </p>
         </div>
       )}
@@ -699,9 +906,8 @@ export default function FinanceSyncPanel() {
           lineHeight: 1.7,
         }}
       >
-        Safety: No Supabase reads or writes are performed by this panel.
-        No Finance localStorage values are changed by importing or previewing
-        backups.
+        Preview mode performs no Supabase writes. Supabase upload occurs
+        only after explicit confirmation.
       </div>
     </section>
   );
