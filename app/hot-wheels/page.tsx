@@ -162,12 +162,17 @@ function getDefaultValues(tab: CollectionTabId): Record<string, string> {
 }
 
 function getRarity(notes: unknown) {
-  const match = String(notes || "").match(/^\\[\\[Rarity:(main_line|premium)\\]\\]\\s*/);
-  return match?.[1] || "";
+  const value = String(notes || "");
+  if (value.startsWith("[[Rarity:main_line]]")) return "main_line";
+  if (value.startsWith("[[Rarity:premium]]")) return "premium";
+  return "";
 }
 
 function getVisibleNotes(notes: unknown) {
-  return String(notes || "").replace(/^\\[\\[Rarity:(main_line|premium)\\]\\]\\s*/, "");
+  const value = String(notes || "");
+  if (value.startsWith("[[Rarity:main_line]]")) return value.slice("[[Rarity:main_line]]".length).trimStart();
+  if (value.startsWith("[[Rarity:premium]]")) return value.slice("[[Rarity:premium]]".length).trimStart();
+  return value;
 }
 
 function withRarity(notes: unknown, rarity: string) {
