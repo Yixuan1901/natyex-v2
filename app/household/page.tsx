@@ -37,6 +37,13 @@ const categories = [
   "Food",
 ];
 
+function localDateValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 const inputStyle: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
@@ -364,15 +371,16 @@ export default function HouseholdPage() {
     let price: number | null = null;
 
     if (type === "purchase") {
-      const priceText = window.prompt("Unit price (RM), or leave blank:", "");
+      const priceText = window.prompt("Unit price (RM):", "");
       if (priceText === null) return;
-
-      if (priceText.trim() !== "") {
-        price = Number(priceText);
-        if (!Number.isFinite(price) || price < 0) {
-          setError("Please enter a valid unit price.");
-          return;
-        }
+      if (priceText.trim() === "") {
+        setError("Please enter the purchase unit price so it can be recorded in Finance.");
+        return;
+      }
+      price = Number(priceText);
+      if (!Number.isFinite(price) || price <= 0) {
+        setError("Please enter a unit price greater than 0.");
+        return;
       }
     }
 
@@ -429,7 +437,7 @@ export default function HouseholdPage() {
           amount: price * quantity,
           category: item.category === "Food" ? "Groceries" : "Others",
           account: paidFrom,
-          date: new Date().toLocaleDateString("en-CA"),
+          date: localDateValue(),
           remark: `Household: ${item.name} x${quantity}`,
         });
       }
