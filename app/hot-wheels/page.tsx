@@ -425,6 +425,12 @@ export default function HotWheelsPage() {
         if (collectionSort === "date_asc") {
           return String(a.purchase_date || "").localeCompare(String(b.purchase_date || ""));
         }
+        if (collectionSort === "price_high") {
+          return Number(b.purchase_price || 0) - Number(a.purchase_price || 0);
+        }
+        if (collectionSort === "price_low") {
+          return Number(a.purchase_price || 0) - Number(b.purchase_price || 0);
+        }
         return String(b.purchase_date || "").localeCompare(String(a.purchase_date || ""));
       });
     }
@@ -1502,6 +1508,8 @@ export default function HotWheelsPage() {
                     <option value="date_desc">Purchase Date: Newest First</option>
                     <option value="date_asc">Purchase Date: Oldest First</option>
                     <option value="name_asc">Name: A to Z</option>
+                    <option value="price_high">Purchase Price: Highest First</option>
+                    <option value="price_low">Purchase Price: Lowest First</option>
                   </select>
                 </div>
               </div>
