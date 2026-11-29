@@ -783,16 +783,7 @@ export default function HotWheelsPage() {
 
       const supabase = createClient();
 
-      if (row.purchase_id) {
-        const { error: purchaseDeleteError } = await supabase
-          .from("hot_wheels_purchases")
-          .delete()
-          .eq("id", row.purchase_id)
-          .eq("household_id", householdId);
-
-        if (purchaseDeleteError) throw purchaseDeleteError;
-      }
-
+      // Delete the collection/resale record first because it references the purchase row.
       const { error: deleteError } = await supabase
         .from("hot_wheels_collection_items")
         .delete()
@@ -800,6 +791,24 @@ export default function HotWheelsPage() {
         .eq("household_id", householdId);
 
       if (deleteError) throw deleteError;
+
+      // A purchase may be linked to more than one collection item. Keep it while
+      // another item still references it; otherwise remove the now-orphaned purchase.
+      if (row.purchase_id) {
+        const hasOtherLinkedItems = data.collection.some(
+          (item) => item.id !== row.id && item.purchase_id === row.purchase_id
+        );
+
+        if (!hasOtherLinkedItems) {
+          const { error: purchaseDeleteError } = await supabase
+            .from("hot_wheels_purchases")
+            .delete()
+            .eq("id", row.purchase_id)
+            .eq("household_id", householdId);
+
+          if (purchaseDeleteError) throw purchaseDeleteError;
+        }
+      }
 
       await loadData();
       setSelectedMonthlyPurchaseIds([]);
