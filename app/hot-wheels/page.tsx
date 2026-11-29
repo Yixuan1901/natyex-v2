@@ -904,7 +904,7 @@ export default function HotWheelsPage() {
         <table
           style={{
             width: "100%",
-            minWidth: 760,
+            minWidth: isResellTab ? 760 : 620,
             borderCollapse: "collapse",
             background: "#fff",
             borderRadius: 12,
@@ -916,10 +916,8 @@ export default function HotWheelsPage() {
               {[
                 "Model",
                 "Rarity",
-                "Purchase Price",
-                "Purchase Date",
-                "Status",
-                ...(isResellTab ? ["Selling Price", "Profit / Loss"] : []),
+                "Purchase Details",
+                ...(isResellTab ? ["Status", "Selling Price", "Profit / Loss"] : []),
                 "Notes",
                 "Actions",
               ].map((heading) => (
@@ -954,29 +952,34 @@ export default function HotWheelsPage() {
                     <strong>{modelName(row.model_id)}</strong>
                   </td>
                   <td style={tableCellStyle}>{getRarity(row.notes) === "main_line" ? "Main" : getRarity(row.notes) === "premium" ? "Premium" : "—"}</td>
-                  <td style={tableCellStyle}>
-                    <strong style={{ color: "#a85f40" }}>
-                      {money(row.purchase_price)}
-                    </strong>
-                  </td>
-                  <td style={tableCellStyle}>{row.purchase_date || "—"}</td>
-                  <td style={tableCellStyle}>
-                    <span
-                      style={{
-                        padding: "4px 9px",
-                        borderRadius: 20,
-                        background:
-                          row.status === "sold" ? "#f7e7e3" : "#e8eee9",
-                        color:
-                          row.status === "sold" ? "#a3483d" : "#526d61",
-                        fontSize: 12,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {row.status === "sold" ? "Sold" : "Owned"}
-                    </span>
+                  <td style={{ ...tableCellStyle, whiteSpace: "normal", minWidth: 130 }}>
+                    <div style={{ display: "grid", gap: 4 }}>
+                      <span style={{ color: "#82776c", fontSize: 12 }}>
+                        {row.purchase_date || "No date"}
+                      </span>
+                      <strong style={{ color: "#a85f40" }}>
+                        {money(row.purchase_price)}
+                      </strong>
+                    </div>
                   </td>
                   {isResellTab && (
+                    <>
+                      <td style={tableCellStyle}>
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: 20,
+                            background:
+                              row.status === "sold" ? "#f7e7e3" : "#e8eee9",
+                            color:
+                              row.status === "sold" ? "#a3483d" : "#526d61",
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {row.status === "sold" ? "Sold" : "Owned"}
+                        </span>
+                      </td>
                     <>
                       <td style={tableCellStyle}>
                         {row.status === "sold"
