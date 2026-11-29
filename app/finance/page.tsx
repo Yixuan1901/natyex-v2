@@ -971,7 +971,7 @@ export default function FinancePage() {
       ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     const outstandingReceivables = receivables
-      .filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView)
+      .filter((item) => activeView === "NATYEX" || item.owner === activeView)
       .reduce((sum, item) => sum + Math.max(0, item.amount - item.received), 0);
     const monthlyLeftover =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
@@ -1010,8 +1010,8 @@ export default function FinancePage() {
           <div style={{ display: "flex", gap: 8, marginTop: 16 }}><button type="submit" style={styles.submit}>Save Record</button><button type="button" style={styles.cancel} onClick={() => { resetReceivableForm(); setReceivableFormOpen(false); }}>Cancel</button></div>
         </form>}
         <div style={{ ...styles.tableWrap, marginTop: 14 }}><table style={{ ...styles.table, minWidth: 820 }}><thead><tr>{["Person", "Date", "Amount Owed", "Received", "Outstanding", "Belongs To", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead><tbody>
-          {receivables.filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView).sort((a, b) => b.date.localeCompare(a.date)).map((item) => <tr key={item.id}><td style={styles.td}>{item.person}</td><td style={styles.td}>{item.date}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(item.received)}</td><td style={styles.td}>{money(Math.max(0, item.amount - item.received))}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editReceivable(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteReceivable(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>)}
-          {receivables.filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView).length === 0 && <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 24 }}>No money owed records yet.</td></tr>}
+          {receivables.filter((item) => activeView === "NATYEX" || item.owner === activeView).sort((a, b) => b.date.localeCompare(a.date)).map((item) => <tr key={item.id}><td style={styles.td}>{item.person}</td><td style={styles.td}>{item.date}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(item.received)}</td><td style={styles.td}>{money(Math.max(0, item.amount - item.received))}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editReceivable(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteReceivable(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>)}
+          {receivables.filter((item) => activeView === "NATYEX" || item.owner === activeView).length === 0 && <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 24 }}>No money owed records yet.</td></tr>}
         </tbody></table></div>
         <p style={{ ...styles.muted, marginTop: 10 }}>Recording money owed does not change bank balances or create an income transaction. Update Amount Received when someone pays you.</p>
       </div>
