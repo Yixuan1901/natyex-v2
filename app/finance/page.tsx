@@ -565,6 +565,15 @@ export default function FinancePage() {
   function closeTransactionForm() { setIsFormOpen(false); resetTransactionForm(); }
   function startQuickAction(type: TransactionType) { resetTransactionForm(); setTransactionType(type); setIsFormOpen(true); }
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("create") === "1") {
+      const requestedType = params.get("type");
+      const type: TransactionType = requestedType === "Income" || requestedType === "Transfer" ? requestedType : "Expense";
+      startQuickAction(type);
+    }
+  }, []);
+
   function saveTransaction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const numericAmount = Number(amount);
