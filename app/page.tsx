@@ -53,6 +53,13 @@ const modules = [
     href: "/mbts",
     theme: "mbts",
   },
+  {
+    name: "Travel",
+    description: "Plan and organise your trips",
+    icon: "✈️",
+    href: "https://travel-planner-tan-chi.vercel.app/",
+    theme: "travel",
+  },
 ];
 
 export default async function Home() {
