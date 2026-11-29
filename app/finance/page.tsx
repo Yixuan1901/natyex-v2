@@ -235,6 +235,7 @@ export default function FinancePage() {
   const [syncUserId, setSyncUserId] = useState<string | null>(null);
   const skipNextSyncWrite = useRef(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
+  const [transactionAccountFilter, setTransactionAccountFilter] = useState("All Accounts");
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -482,6 +483,14 @@ export default function FinancePage() {
       .filter((item) => activeView === "NATYEX" || item.belongsTo === activeView)
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
     [transactions, filterMonth, activeView],
+  );
+
+  const accountFilteredTransactions = useMemo(() => transactionAccountFilter === "All Accounts"
+    ? visibleTransactions
+    : visibleTransactions.filter((item) => item.type === "Transfer"
+      ? item.fromAccount === transactionAccountFilter || item.toAccount === transactionAccountFilter
+      : item.account === transactionAccountFilter),
+    [visibleTransactions, transactionAccountFilter],
   );
 
   const totals = useMemo(() => visibleTransactions.reduce((result, item) => {
@@ -1022,15 +1031,18 @@ export default function FinancePage() {
     return <>
       <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {visibleTransactions.length} records</p></div>
-          <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Account Filter</span><select style={styles.input} value={transactionAccountFilter} onChange={(e) => setTransactionAccountFilter(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+          </div>
         </div>
         <div style={styles.metricGrid}>{[["Income", totals.income], ["Expenses", totals.expenses], ["Balance", totals.income - totals.expenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 850 }}>
             <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
-            <tbody>{visibleTransactions.length === 0 ? <tr><td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions recorded for this month.</td></tr> :
-              visibleTransactions.map((item) => <tr key={item.id}>
+            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
+              accountFilteredTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
                 <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.paidBy}</td><td style={styles.td}>{item.belongsTo}</td>
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
