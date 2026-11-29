@@ -10,6 +10,7 @@ type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
 type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
 type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | "asset" | null;
 type ManualPosition = { id: number; type: "Asset" | "Liability"; name: string; category: string; value: number; owner: FinanceView; remark: string };
+type Receivable = { id: number; person: string; date: string; amount: number; received: number; owner: FinanceView; remark: string };
 
 type Transaction = {
   id: number; date: string; type: TransactionType; amount: number; category: string;
@@ -68,6 +69,7 @@ const STORAGE = {
   homeLoan: "natyex-finance-home-loan",
   repayments: "natyex-finance-home-loan-repayments",
   manualPositions: "natyex-finance-manual-assets-liabilities",
+  receivables: "natyex-finance-money-owed-to-us",
 };
 
 const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
@@ -211,6 +213,15 @@ export default function FinancePage() {
   const [homeLoan, setHomeLoan] = useState<HomeLoan>(defaultLoan);
   const [repayments, setRepayments] = useState<Repayment[]>([]);
   const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
+  const [receivables, setReceivables] = useState<Receivable[]>([]);
+  const [receivablePerson, setReceivablePerson] = useState("");
+  const [receivableDate, setReceivableDate] = useState(today());
+  const [receivableAmount, setReceivableAmount] = useState("");
+  const [receivableReceived, setReceivableReceived] = useState("0");
+  const [receivableOwner, setReceivableOwner] = useState<FinanceView>("NATYEX");
+  const [receivableRemark, setReceivableRemark] = useState("");
+  const [editingReceivableId, setEditingReceivableId] = useState<number | null>(null);
+  const [receivableFormOpen, setReceivableFormOpen] = useState(false);
   const [positionType, setPositionType] = useState<"Asset" | "Liability">("Asset");
   const [positionName, setPositionName] = useState("");
   const [positionCategory, setPositionCategory] = useState("Other");
@@ -362,6 +373,7 @@ export default function FinancePage() {
       const savedLoan = read(STORAGE.homeLoan);
       const savedRepayments = read(STORAGE.repayments);
       const savedPositions = read(STORAGE.manualPositions);
+      const savedReceivables = read(STORAGE.receivables);
 
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
       if (savedFixedExpenses) {
@@ -404,6 +416,7 @@ export default function FinancePage() {
 
       if (savedLoan) setHomeLoan({ ...defaultLoan, ...JSON.parse(savedLoan) });
       if (savedPositions) setManualPositions(JSON.parse(savedPositions));
+      if (savedReceivables) setReceivables(JSON.parse(savedReceivables));
       if (savedRepayments) setRepayments((JSON.parse(savedRepayments) as Array<Record<string, unknown>>).map((item) => ({
         id: Number(item.id), date: String(item.date ?? ""), amount: Number(item.amount ?? 0),
         extraPayment: Number(item.extraPayment ?? 0),
@@ -435,10 +448,11 @@ export default function FinancePage() {
       localStorage.setItem(STORAGE.homeLoan, JSON.stringify(homeLoan));
       localStorage.setItem(STORAGE.repayments, JSON.stringify(repayments));
       localStorage.setItem(STORAGE.manualPositions, JSON.stringify(manualPositions));
+      localStorage.setItem(STORAGE.receivables, JSON.stringify(receivables));
     } catch {
       console.error("Unable to save Finance data.");
     }
-  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded]);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, receivables, loaded]);
 
   // Shared writes are enabled only when a shared row was already loaded from Supabase.
   // A missing row stays migration-pending; local data is never uploaded automatically.
@@ -461,7 +475,7 @@ export default function FinancePage() {
       if (error) console.error("Unable to sync Finance data.", error);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, loaded, syncStatus, syncHouseholdId, syncUserId]);
+  }, [transactions, fixedExpenses, budgets, balances, savings, goals, fixedDeposits, epfRecords, epfOpeningBalances, homeLoan, repayments, manualPositions, receivables, loaded, syncStatus, syncHouseholdId, syncUserId]);
 
   const visibleTransactions = useMemo(
     () => transactions.filter((item) => item.date.startsWith(filterMonth))
@@ -869,6 +883,33 @@ export default function FinancePage() {
     if (editingRepaymentId === id) { resetRepaymentForm(); setEditModal(null); }
   }
 
+  function resetReceivableForm() {
+    setEditingReceivableId(null); setReceivablePerson(""); setReceivableDate(today());
+    setReceivableAmount(""); setReceivableReceived("0"); setReceivableOwner(activeView); setReceivableRemark("");
+  }
+  function saveReceivable(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(receivableAmount);
+    const received = Number(receivableReceived || 0);
+    if (!receivablePerson.trim() || !receivableDate || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(received) || received < 0 || received > amount) {
+      alert("Please enter a valid person, amount and received amount. Received amount cannot exceed the amount owed.");
+      return;
+    }
+    const item: Receivable = { id: editingReceivableId ?? Date.now(), person: receivablePerson.trim(), date: receivableDate, amount, received, owner: receivableOwner, remark: receivableRemark.trim() };
+    setReceivables((current) => editingReceivableId === null ? [item, ...current] : current.map((record) => record.id === editingReceivableId ? item : record));
+    resetReceivableForm(); setReceivableFormOpen(false);
+  }
+  function editReceivable(item: Receivable) {
+    setEditingReceivableId(item.id); setReceivablePerson(item.person); setReceivableDate(item.date);
+    setReceivableAmount(String(item.amount)); setReceivableReceived(String(item.received));
+    setReceivableOwner(item.owner); setReceivableRemark(item.remark); setReceivableFormOpen(true);
+  }
+  function deleteReceivable(id: number) {
+    if (!window.confirm("Delete this money owed record?")) return;
+    setReceivables((current) => current.filter((item) => item.id !== id));
+    if (editingReceivableId === id) { resetReceivableForm(); setReceivableFormOpen(false); }
+  }
+
   function resetPositionForm() { setEditingPositionId(null); setPositionType("Asset"); setPositionName(""); setPositionCategory("Other"); setPositionValue(""); setPositionOwner("NATYEX"); setPositionRemark(""); }
   function savePosition(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -929,9 +970,12 @@ export default function FinancePage() {
         transaction.date.startsWith(filterMonth)
       ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const outstandingReceivables = receivables
+      .filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView)
+      .reduce((sum, item) => sum + Math.max(0, item.amount - item.received), 0);
     const monthlyLeftover =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
-      totalFDPrincipal -
+      totalFDPrincipal + outstandingReceivables -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
@@ -946,6 +990,30 @@ export default function FinancePage() {
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
+      </div>
+      <div style={{ ...styles.panel, marginTop: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Money Owed to Us</h3><p style={{ ...styles.muted, margin: 0 }}>Track money people owe and payments received. Outstanding balances are included in Available to Spend.</p></div>
+          <button type="button" style={styles.submit} onClick={() => { resetReceivableForm(); setReceivableFormOpen(true); }}>+ Add Record</button>
+        </div>
+        <div style={{ ...styles.metricGrid, marginTop: 14 }}><article style={styles.metricCard}><div style={styles.metricLabel}>Total Outstanding</div><div style={styles.metricValue}>RM {money(outstandingReceivables)}</div><div style={styles.muted}>Included in Available to Spend</div></article></div>
+        {receivableFormOpen && <form onSubmit={saveReceivable} style={{ marginTop: 18, padding: 15, border: "1px solid #e6e7df", borderRadius: 12 }}>
+          <h4 style={{ margin: "0 0 14px", fontSize: 13 }}>{editingReceivableId === null ? "Add Money Owed Record" : "Edit Money Owed Record"}</h4>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Who Owes Us?</span><input style={styles.input} value={receivablePerson} onChange={(e) => setReceivablePerson(e.target.value)} placeholder="Person name" required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={receivableDate} onChange={(e) => setReceivableDate(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount Owed (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={receivableAmount} onChange={(e) => setReceivableAmount(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount Received (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={receivableReceived} onChange={(e) => setReceivableReceived(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={receivableOwner} onChange={(e) => setReceivableOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+            <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={receivableRemark} onChange={(e) => setReceivableRemark(e.target.value)} placeholder="Optional notes" /></label>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 16 }}><button type="submit" style={styles.submit}>Save Record</button><button type="button" style={styles.cancel} onClick={() => { resetReceivableForm(); setReceivableFormOpen(false); }}>Cancel</button></div>
+        </form>}
+        <div style={{ ...styles.tableWrap, marginTop: 14 }}><table style={{ ...styles.table, minWidth: 820 }}><thead><tr>{["Person", "Date", "Amount Owed", "Received", "Outstanding", "Belongs To", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead><tbody>
+          {receivables.filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView).sort((a, b) => b.date.localeCompare(a.date)).map((item) => <tr key={item.id}><td style={styles.td}>{item.person}</td><td style={styles.td}>{item.date}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(item.received)}</td><td style={styles.td}>{money(Math.max(0, item.amount - item.received))}</td><td style={styles.td}>{item.owner}</td><td style={styles.td}>{item.remark || "—"}</td><td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editReceivable(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteReceivable(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>)}
+          {receivables.filter((item) => activeView === "NATYEX" ? item.owner === "NATYEX" : item.owner === activeView).length === 0 && <tr><td colSpan={8} style={{ ...styles.td, textAlign: "center", padding: 24 }}>No money owed records yet.</td></tr>}
+        </tbody></table></div>
+        <p style={{ ...styles.muted, marginTop: 10 }}>Recording money owed does not change bank balances or create an income transaction. Update Amount Received when someone pays you.</p>
       </div>
     </>;
   }
