@@ -675,6 +675,13 @@ export default function CalendarPage() {
     setErrorMessage("");
   }
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1") {
+      resetForm();
+      setShowForm(true);
+    }
+  }, []);
+
   function startEditing(event: CalendarEvent) {
     setEditingId(event.id);
     setEditingHoliday(event.isPublicHoliday);
