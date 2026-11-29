@@ -16,7 +16,7 @@ type Transaction = {
   paidBy: string; belongsTo: FinanceView; account: string; fromAccount?: string;
   toAccount?: string; remark: string; fixedItemId?: string;
 };
-type FixedExpense = { id: string; name: string; amount: string; account: string };
+type FixedExpense = { id: string; name: string; category: string; amount: string; account: string };
 type BudgetEntry = { id: number; month: string; category: string; amount: number };
 type SavingsEntry = { id: number; date: string; owner: FinanceView; account: string; amount: number; remark: string };
 type SavingsGoal = { id: number; name: string; target: number; saved: number; deadline: string; remark: string };
@@ -84,19 +84,19 @@ const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
 const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Offering", "Others"];
 
 const defaultFixedExpenses: FixedExpense[] = [
-  { id: "house-loan", name: "House Loan", amount: "", account: "" },
-  { id: "management-fee", name: "Management Fee", amount: "", account: "" },
-  { id: "wifi", name: "Wifi", amount: "", account: "" },
-  { id: "coway", name: "Coway", amount: "", account: "" },
-  { id: "phone", name: "Phone (018*3)", amount: "", account: "" },
-  { id: "parent-fer", name: "Parent (Fer)", amount: "", account: "" },
-  { id: "car-pqa", name: "Car (PQA 7749)", amount: "", account: "" },
-  { id: "car-prr", name: "Car (PRR 7749)", amount: "", account: "" },
-  { id: "ptptn-fer", name: "PTPTN (Fer)", amount: "", account: "" },
-  { id: "ptptn-yx", name: "PTPTN (YX)", amount: "", account: "" },
-  { id: "insurance-fer", name: "Insurance (Fer)", amount: "", account: "" },
-  { id: "insurance-yx", name: "Insurance (YX)", amount: "", account: "" },
-  { id: "dad", name: "Dad", amount: "", account: "" },
+  { id: "house-loan", name: "House Loan", category: "Others", amount: "", account: "" },
+  { id: "management-fee", name: "Management Fee", category: "Others", amount: "", account: "" },
+  { id: "wifi", name: "Wifi", category: "Others", amount: "", account: "" },
+  { id: "coway", name: "Coway", category: "Others", amount: "", account: "" },
+  { id: "phone", name: "Phone (018*3)", category: "Others", amount: "", account: "" },
+  { id: "parent-fer", name: "Parent (Fer)", category: "Others", amount: "", account: "" },
+  { id: "car-pqa", name: "Car (PQA 7749)", category: "Transport", amount: "", account: "" },
+  { id: "car-prr", name: "Car (PRR 7749)", category: "Transport", amount: "", account: "" },
+  { id: "ptptn-fer", name: "PTPTN (Fer)", category: "Others", amount: "", account: "" },
+  { id: "ptptn-yx", name: "PTPTN (YX)", category: "Others", amount: "", account: "" },
+  { id: "insurance-fer", name: "Insurance (Fer)", category: "Others", amount: "", account: "" },
+  { id: "insurance-yx", name: "Insurance (YX)", category: "Others", amount: "", account: "" },
+  { id: "dad", name: "Dad", category: "Others", amount: "", account: "" },
 ];
 
 const overviewItems = [
@@ -212,6 +212,8 @@ export default function FinancePage() {
   const [remark, setRemark] = useState("");
 
   const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
+  const [newFixedName, setNewFixedName] = useState("");
+  const [newFixedCategory, setNewFixedCategory] = useState("");
 
   const [budgetCategory, setBudgetCategory] = useState("");
   const [budgetAmount, setBudgetAmount] = useState("");
@@ -338,7 +340,10 @@ export default function FinancePage() {
       if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
       if (savedFixedExpenses) {
         const parsed = JSON.parse(savedFixedExpenses) as FixedExpense[];
-        setFixedExpenses(defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id) })));
+        setFixedExpenses([
+          ...defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id) })),
+          ...parsed.filter((saved) => !defaultFixedExpenses.some((item) => item.id === saved.id)).map((item) => ({ ...item, category: item.category || "Others" })),
+        ]);
       }
       if (savedBudgets) setBudgets(JSON.parse(savedBudgets));
       if (savedBalances) setBalances({ ...emptyBalances(), ...JSON.parse(savedBalances) });
@@ -561,8 +566,20 @@ export default function FinancePage() {
     if (editingTransactionId === id) closeTransactionForm();
   }
 
-  function updateFixedExpense(id: string, field: "amount" | "account", value: string) {
+  function updateFixedExpense(id: string, field: "name" | "category" | "amount" | "account", value: string) {
     setFixedExpenses((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
+  }
+  function addFixedExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newFixedName.trim();
+    if (!name || !newFixedCategory) return;
+    if (fixedExpenses.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())) {
+      alert("A fixed expense with this name already exists.");
+      return;
+    }
+    setFixedExpenses((current) => [...current, { id: `custom-${Date.now()}`, name, category: newFixedCategory, amount: "", account: "" }]);
+    setNewFixedName("");
+    setNewFixedCategory("");
   }
   function markFixedExpensePaid(fixedItemId: string) {
     const paymentDate = localToday();
@@ -587,7 +604,7 @@ export default function FinancePage() {
       date: paymentDate,
       type: "Expense",
       amount: Number(item.amount),
-      category: item.name,
+      category: item.category || "Others",
       paidBy: fixedPaidBy,
       belongsTo: "NATYEX",
       account: item.account,
@@ -962,13 +979,22 @@ export default function FinancePage() {
         <div style={{ marginTop: 15, marginBottom: 14 }}>
           <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
         </div>
-        <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 650 }}>
-          <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
+        <form onSubmit={addFixedExpense} style={{ ...styles.panel, background: "#fafbf8", marginBottom: 16, padding: 15 }}>
+          <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Fixed Expense</h4>
+          <div style={styles.formGrid}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Expense Name</span><input style={styles.input} value={newFixedName} onChange={(e) => setNewFixedName(e.target.value)} placeholder="Enter expense name" required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Category</span><select style={styles.input} value={newFixedCategory} onChange={(e) => setNewFixedCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          </div>
+          <div style={{ marginTop: 12 }}><button type="submit" style={styles.submit}>Add Expense</button></div>
+        </form>
+        <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 850 }}>
+          <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
           <tbody>{fixedExpenses.map((item) => {
             const paid = alreadyAddedFixedIds.has(item.id);
             const canMarkPaid = !paid && filterMonth === localToday().slice(0, 7);
             return <tr key={item.id}>
-              <td style={styles.td}>{item.name}</td>
+              <td style={{ ...styles.td, minWidth: 170 }}><input aria-label={item.name + " name"} style={styles.compactInput} value={item.name} onChange={(e) => updateFixedExpense(item.id, "name", e.target.value)} /></td>
+              <td style={{ ...styles.td, minWidth: 145 }}><select aria-label={item.name + " category"} style={styles.compactInput} value={item.category || "Others"} onChange={(e) => updateFixedExpense(item.id, "category", e.target.value)}>{expenseCategories.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
               <td style={{ ...styles.td, minWidth: 110 }}><input aria-label={item.name + " amount"} style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} /></td>
               <td style={{ ...styles.td, minWidth: 150 }}><select aria-label={item.name + " account"} style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
               <td style={styles.td}><span style={{ color: paid ? "#718b83" : "#a0aaa3", fontWeight: 600 }}>{paid ? "Paid" : "Unpaid"}</span></td>
