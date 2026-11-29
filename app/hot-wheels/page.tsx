@@ -816,62 +816,83 @@ export default function HotWheelsPage() {
     const value = formValues[field.name] ?? "";
 
     return (
-      <div key={field.name} style={{ minWidth: 0 }}>
-        <label style={labelStyle}>
-          {field.label}
-          {field.required ? " *" : ""}
-        </label>
+      <>
+        <div key={field.name} style={{ minWidth: 0 }}>
+          <label style={labelStyle}>
+            {field.label}
+            {field.required ? " *" : ""}
+          </label>
 
-        {field.type === "textarea" ? (
-          <textarea
-            value={value}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
-            placeholder={field.placeholder}
-            rows={3}
-            style={{ ...inputStyle, resize: "vertical" }}
-          />
-        ) : field.type === "select" ? (
-          <select
-            value={value}
-            required={field.required}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
-            style={inputStyle}
-          >
-            <option value="">Select an option</option>
-            {(field.options || []).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            type={field.type || "text"}
-            value={value}
-            required={field.required}
-            min={field.min}
-            step={field.step}
-            placeholder={field.placeholder}
-            onChange={(event) =>
-              setFormValues((previous) => ({
-                ...previous,
-                [field.name]: event.target.value,
-              }))
-            }
-            style={inputStyle}
-          />
-        )}
-      </div>
+          {field.type === "textarea" ? (
+            <textarea
+              value={value}
+              onChange={(event) =>
+                setFormValues((previous) => ({
+                  ...previous,
+                  [field.name]: event.target.value,
+                }))
+              }
+              placeholder={field.placeholder}
+              rows={3}
+              style={{ ...inputStyle, resize: "vertical" }}
+            />
+          ) : field.type === "select" ? (
+            <select
+              value={value}
+              required={field.required}
+              onChange={(event) =>
+                setFormValues((previous) => ({
+                  ...previous,
+                  [field.name]: event.target.value,
+                }))
+              }
+              style={inputStyle}
+            >
+              <option value="">Select an option</option>
+              {(field.options || []).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type={field.type || "text"}
+              value={value}
+              required={field.required}
+              min={field.min}
+              step={field.step}
+              placeholder={field.placeholder}
+              onChange={(event) =>
+                setFormValues((previous) => ({
+                  ...previous,
+                  [field.name]: event.target.value,
+                }))
+              }
+              style={inputStyle}
+            />
+          )}
+        </div>
+        {field.name === "purchase_price" &&
+          formValues.item_purpose === "own_collection" && (
+            <div key="paid-from-finance-account" style={{ minWidth: 0 }}>
+              <label style={labelStyle}>Paid From (Finance Account)</label>
+              <select
+                value={paidFrom}
+                onChange={(event) => setPaidFrom(event.target.value)}
+                required
+                style={inputStyle}
+              >
+                <option value="">Choose account</option>
+                {FINANCE_ACCOUNTS.map((accountName) => (
+                  <option key={accountName} value={accountName}>
+                    {accountName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+      </>
     );
   }
 
@@ -1696,15 +1717,6 @@ export default function HotWheelsPage() {
                 gap: 16,
               }}
             >
-              {formValues.item_purpose === "own_collection" && (
-                <div style={{ marginBottom: 16, maxWidth: 360 }}>
-                  <label style={labelStyle}>Paid From (Finance Account)</label>
-                  <select value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} required style={inputStyle}>
-                    <option value="">Choose account</option>
-                    {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
-                  </select>
-                </div>
-              )}
               {fieldDefinitions.collection.map(renderField)}
             </div>
 
