@@ -354,6 +354,12 @@ export default function GoalsPage() {
     setGoalFormOpen(true);
   }
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1") {
+      openNewGoal();
+    }
+  }, []);
+
   function openGoalEdit(goal: Goal) {
     setEditingGoal(goal);
     setGoalTitle(goal.title);
