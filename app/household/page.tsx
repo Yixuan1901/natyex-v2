@@ -241,6 +241,13 @@ export default function HouseholdPage() {
     setFormOpen(false);
   };
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1") {
+      resetForm();
+      setFormOpen(true);
+    }
+  }, []);
+
   function openEditForm(item: InventoryItem) {
     setEditingItem(item);
     setName(item.name);
