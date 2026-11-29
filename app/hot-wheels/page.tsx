@@ -534,6 +534,17 @@ export default function HotWheelsPage() {
         activeTab === "resell" ? "for_resale" : "own_collection";
     }
 
+    const hasSellingDate = Boolean(payload.selling_date);
+    const hasSellingPrice =
+      payload.selling_price !== null && payload.selling_price !== undefined;
+
+    // Entering both sale details marks the resale item as sold automatically.
+    if (hasSellingDate && hasSellingPrice) {
+      payload.status = "sold";
+    } else if (!hasSellingDate && !hasSellingPrice) {
+      payload.status = "owned";
+    }
+
     if (!payload.status) payload.status = "owned";
     payload.notes = withRarity(payload.notes, formValues.rarity || "");
 
@@ -633,11 +644,16 @@ export default function HotWheelsPage() {
       return;
     }
 
+    const hasSellingDate = Boolean(formValues.selling_date);
+    const hasSellingPrice =
+      formValues.selling_price !== "" &&
+      formValues.selling_price !== undefined;
+
     if (
-      formValues.status === "sold" &&
-      (!formValues.selling_date || formValues.selling_price === "")
+      hasSellingDate !== hasSellingPrice ||
+      (formValues.status === "sold" && (!hasSellingDate || !hasSellingPrice))
     ) {
-      setError("Selling Date and Selling Price are required for sold items.");
+      setError("Please enter both Selling Date and Selling Price, or leave both empty.");
       return;
     }
 
