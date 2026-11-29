@@ -980,7 +980,6 @@ export default function HotWheelsPage() {
                           {row.status === "sold" ? "Sold" : "Owned"}
                         </span>
                       </td>
-                    <>
                       <td style={tableCellStyle}>
                         {row.status === "sold"
                           ? money(row.selling_price)
