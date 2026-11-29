@@ -205,6 +205,13 @@ export default function ShoppingPage() {
     setFormOpen(false);
   }
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1") {
+      resetForm();
+      setFormOpen(true);
+    }
+  }, []);
+
   async function handleAddItem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
