@@ -117,6 +117,33 @@ const localToday = () => {
   const day = String(current.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
+
+function defaultFixedPaymentDate(
+  fixedItemId: string,
+  selectedMonth: string,
+  transactions: Transaction[]
+) {
+  const [year, month] = selectedMonth.split("-").map(Number);
+  const previousMonthDate = new Date(year, month - 2, 1);
+  const previousMonth =
+    String(previousMonthDate.getFullYear()) + "-" +
+    String(previousMonthDate.getMonth() + 1).padStart(2, "0");
+  const previousPayment = transactions
+    .filter((transaction) =>
+      transaction.fixedItemId === fixedItemId &&
+      transaction.date.startsWith(previousMonth)
+    )
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+
+  if (previousPayment) {
+    const previousDay = Number(previousPayment.date.slice(8, 10));
+    const lastDay = new Date(year, month, 0).getDate();
+    return selectedMonth + "-" + String(Math.min(previousDay, lastDay)).padStart(2, "0");
+  }
+
+  if (selectedMonth === localToday().slice(0, 7)) return localToday();
+  return selectedMonth + "-01";
+}
 const emptyBalances = () => Object.fromEntries(accounts.map((name) => [name, 0])) as Record<string, number>;
 const defaultLoan: HomeLoan = {
   bank: "",
@@ -962,7 +989,7 @@ export default function FinancePage() {
           <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Date</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
           <tbody>{fixedExpenses.map((item) => {
             const paid = alreadyAddedFixedIds.has(item.id);
-            const paymentDate = fixedPaymentDates[item.id] || localToday();
+            const paymentDate = fixedPaymentDates[item.id] || defaultFixedPaymentDate(item.id, filterMonth, transactions);
             const canMarkPaid = !paid && filterMonth === localToday().slice(0, 7) && paymentDate.startsWith(filterMonth);
             const paidTransaction = transactions.find((transaction) => transaction.fixedItemId === item.id && transaction.date.startsWith(filterMonth));
             return <tr key={item.id}>
