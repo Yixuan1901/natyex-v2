@@ -212,8 +212,7 @@ export default function FinancePage() {
   const [remark, setRemark] = useState("");
 
   const [fixedPaidBy, setFixedPaidBy] = useState("Yi Xuan");
-  const [newFixedName, setNewFixedName] = useState("");
-  const [newFixedCategory, setNewFixedCategory] = useState("");
+  const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
 
   const [budgetCategory, setBudgetCategory] = useState("");
   const [budgetAmount, setBudgetAmount] = useState("");
@@ -566,26 +565,14 @@ export default function FinancePage() {
     if (editingTransactionId === id) closeTransactionForm();
   }
 
-  function updateFixedExpense(id: string, field: "name" | "category" | "amount" | "account", value: string) {
+  function updateFixedExpense(id: string, field: "amount" | "account", value: string) {
     setFixedExpenses((current) => current.map((item) => item.id === id ? { ...item, [field]: value } : item));
   }
-  function addFixedExpense(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = newFixedName.trim();
-    if (!name || !newFixedCategory) return;
-    if (fixedExpenses.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())) {
-      alert("A fixed expense with this name already exists.");
-      return;
-    }
-    setFixedExpenses((current) => [...current, { id: `custom-${Date.now()}`, name, category: newFixedCategory, amount: "", account: "" }]);
-    setNewFixedName("");
-    setNewFixedCategory("");
-  }
   function markFixedExpensePaid(fixedItemId: string) {
-    const paymentDate = localToday();
+    const paymentDate = fixedPaymentDates[fixedItemId] || localToday();
     const paymentMonth = paymentDate.slice(0, 7);
-    if (filterMonth !== paymentMonth) {
-      alert("Please select the current month to mark a fixed expense as paid.");
+    if (paymentMonth !== filterMonth) {
+      alert("The payment date must be within the selected month.");
       return;
     }
     const item = fixedExpenses.find((expense) => expense.id === fixedItemId);
@@ -909,19 +896,11 @@ export default function FinancePage() {
   function renderOverview() {
     const protectedSavingsGoals = goals.reduce((sum, goal) => sum + (Number(goal.saved) || 0), 0);
     const unpaidFixedExpenses = fixedExpenses
-      .filter((item) => {
-        const normalizedName = item.name.trim().toLowerCase();
-        const hasPaymentRecord = transactions.some((transaction) => {
-          if (transaction.type !== "Expense" || !transaction.date.startsWith(filterMonth)) return false;
-          const matchesFixedItemId = transaction.fixedItemId === item.id;
-          const matchesExpenseName =
-            transaction.category.trim().toLowerCase() === normalizedName ||
-            transaction.remark.trim().toLowerCase() === normalizedName ||
-            transaction.remark.toLowerCase().includes(normalizedName);
-          return matchesFixedItemId || matchesExpenseName;
-        });
-        return !hasPaymentRecord;
-      })
+      .filter((item) => !transactions.some((transaction) =>
+        transaction.type === "Expense" &&
+        transaction.fixedItemId === item.id &&
+        transaction.date.startsWith(filterMonth)
+      ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     const monthlyLeftover =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
@@ -973,32 +952,26 @@ export default function FinancePage() {
 
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Set each amount and account once. Click Mark as Paid when the payment is made.</p></div>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Update the preset amounts and accounts. Select the payment date, then mark each item as paid.</p></div>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
         <div style={{ marginTop: 15, marginBottom: 14 }}>
           <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
         </div>
-        <form onSubmit={addFixedExpense} style={{ ...styles.panel, background: "#fafbf8", marginBottom: 16, padding: 15 }}>
-          <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Add Fixed Expense</h4>
-          <div style={styles.formGrid}>
-            <label style={styles.field}><span style={styles.fieldLabel}>Expense Name</span><input style={styles.input} value={newFixedName} onChange={(e) => setNewFixedName(e.target.value)} placeholder="Enter expense name" required /></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Category</span><select style={styles.input} value={newFixedCategory} onChange={(e) => setNewFixedCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-          </div>
-          <div style={{ marginTop: 12 }}><button type="submit" style={styles.submit}>Add Expense</button></div>
-        </form>
-        <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 850 }}>
-          <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
+        <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 900 }}>
+          <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Date</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
           <tbody>{fixedExpenses.map((item) => {
             const paid = alreadyAddedFixedIds.has(item.id);
-            const canMarkPaid = !paid && filterMonth === localToday().slice(0, 7);
+            const paymentDate = fixedPaymentDates[item.id] || localToday();
+            const canMarkPaid = !paid && filterMonth === localToday().slice(0, 7) && paymentDate.startsWith(filterMonth);
+            const paidTransaction = transactions.find((transaction) => transaction.fixedItemId === item.id && transaction.date.startsWith(filterMonth));
             return <tr key={item.id}>
-              <td style={{ ...styles.td, minWidth: 170 }}><input aria-label={item.name + " name"} style={styles.compactInput} value={item.name} onChange={(e) => updateFixedExpense(item.id, "name", e.target.value)} /></td>
-              <td style={{ ...styles.td, minWidth: 145 }}><select aria-label={item.name + " category"} style={styles.compactInput} value={item.category || "Others"} onChange={(e) => updateFixedExpense(item.id, "category", e.target.value)}>{expenseCategories.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
+              <td style={{ ...styles.td, minWidth: 170, fontWeight: 600 }}>{item.name}</td>
               <td style={{ ...styles.td, minWidth: 110 }}><input aria-label={item.name + " amount"} style={styles.compactInput} type="number" min="0" step="0.01" placeholder="0.00" value={item.amount} onChange={(e) => updateFixedExpense(item.id, "amount", e.target.value)} /></td>
               <td style={{ ...styles.td, minWidth: 150 }}><select aria-label={item.name + " account"} style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
-              <td style={styles.td}><span style={{ color: paid ? "#718b83" : "#a0aaa3", fontWeight: 600 }}>{paid ? "Paid" : "Unpaid"}</span></td>
-              <td style={styles.td}><button type="button" disabled={!canMarkPaid} style={{ ...styles.submit, opacity: canMarkPaid ? 1 : 0.45, cursor: canMarkPaid ? "pointer" : "not-allowed", whiteSpace: "nowrap" }} onClick={() => markFixedExpensePaid(item.id)}>{paid ? "Paid ✓" : "Mark as Paid"}</button></td>
+              <td style={{ ...styles.td, minWidth: 140 }}><input aria-label={item.name + " payment date"} style={styles.compactInput} type="date" value={paymentDate} disabled={paid || filterMonth !== localToday().slice(0, 7)} onChange={(e) => setFixedPaymentDates((current) => ({ ...current, [item.id]: e.target.value }))} /></td>
+              <td style={styles.td}><span style={{ color: paid ? "#718b83" : "#a0aaa3", fontWeight: 600 }}>{paid ? `Paid · ${paidTransaction?.date || "Recorded"}` : "Unpaid"}</span></td>
+              <td style={styles.td}><button type="button" disabled={!canMarkPaid} style={{ ...styles.submit, opacity: canMarkPaid ? 1 : 0.45, cursor: canMarkPaid ? "pointer" : "not-allowed", whiteSpace: "nowrap" }} onClick={() => markFixedExpensePaid(item.id)}>{paid ? "Paid ✓" : "✓ Mark as Paid"}</button></td>
             </tr>;
           })}</tbody>
         </table></div>
