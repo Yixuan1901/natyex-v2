@@ -376,11 +376,17 @@ export default function FinancePage() {
       const savedPositions = read(STORAGE.manualPositions);
       const savedReceivables = read(STORAGE.receivables);
 
-      if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
+      if (savedTransactions) {
+        const fixedExpenseCategories = new Map(defaultFixedExpenses.map((item) => [item.id, item.category]));
+        setTransactions((JSON.parse(savedTransactions) as Transaction[]).map((item) => {
+          const fixedCategory = item.fixedItemId ? fixedExpenseCategories.get(item.fixedItemId) : undefined;
+          return fixedCategory ? { ...item, category: fixedCategory } : item;
+        }));
+      }
       if (savedFixedExpenses) {
         const parsed = JSON.parse(savedFixedExpenses) as FixedExpense[];
         setFixedExpenses([
-          ...defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id) })),
+          ...defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id), category: item.category })),
           ...parsed.filter((saved) => !defaultFixedExpenses.some((item) => item.id === saved.id)).map((item) => ({ ...item, category: item.category || "Others" })),
         ]);
       }
