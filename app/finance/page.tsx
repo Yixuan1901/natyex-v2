@@ -183,10 +183,10 @@ const styles: Record<string, CSSProperties> = {
   formGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 },
   field: { display: "flex", flexDirection: "column", gap: 6 },
   fieldLabel: { color: "#68776f", fontSize: 11, fontWeight: 600 },
-  input: { width: "100%", boxSizing: "border-box", border: "1px solid #e3e7e1", borderRadius: 9, padding: "10px 11px", background: "#fff", color: "#34433e", fontSize: 12, fontFamily: "inherit" },
-  compactInput: { width: "100%", minWidth: 0, boxSizing: "border-box", border: "1px solid #e3e7e1", borderRadius: 7, padding: "7px 8px", background: "#fff", color: "#34433e", fontSize: 11, fontFamily: "inherit" },
+  input: { width: "100%", boxSizing: "border-box", border: "1px solid #e6e7df", borderRadius: 9, padding: "10px 11px", background: "#fff", color: "#34433e", fontSize: 12, fontFamily: "inherit" },
+  compactInput: { width: "100%", minWidth: 0, boxSizing: "border-box", border: "1px solid #e6e7df", borderRadius: 9, padding: "7px 8px", background: "#fff", color: "#34433e", fontSize: 11, fontFamily: "inherit" },
   submit: { border: "none", borderRadius: 9, padding: "11px 18px", background: "#718b83", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" },
-  cancel: { border: "1px solid #e3e7e1", borderRadius: 9, padding: "11px 18px", background: "#fff", color: "#68776f", fontSize: 12, cursor: "pointer" },
+  cancel: { border: "1px solid #e6e7df", borderRadius: 9, padding: "11px 18px", background: "#fff", color: "#68776f", fontSize: 12, cursor: "pointer" },
   tableWrap: { overflowX: "auto", width: "100%" },
   table: { width: "100%", borderCollapse: "collapse", minWidth: 680, fontSize: 12 },
   th: { textAlign: "left", padding: "12px 10px", color: "#78847e", background: "#f7f8f5", fontWeight: 600, whiteSpace: "nowrap" },
@@ -1526,11 +1526,26 @@ export default function FinancePage() {
   function modalHeader(title: string, subtitle: string) {
     return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
       <div><h2 style={{ fontSize: 19, margin: "0 0 5px" }}>{title}</h2><p style={{ ...styles.muted, margin: 0 }}>{subtitle}</p></div>
-      <button type="button" aria-label="Close" style={{ border: "1px solid #e3e7e1", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeEditModal}>×</button>
+      <button type="button" aria-label="Close" style={{ border: "1px solid #e6e7df", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeEditModal}>×</button>
     </div>;
   }
 
-  return <main style={styles.page}>
+  return <>
+    <style jsx global>{`
+      .finance-page input:focus-visible,
+      .finance-page select:focus-visible,
+      .finance-page textarea:focus-visible,
+      .finance-page button:focus-visible {
+        outline: 2px solid #a9b9ad;
+        outline-offset: 2px;
+      }
+      .finance-page input,
+      .finance-page select,
+      .finance-page textarea {
+        border-color: #e6e7df;
+      }
+    `}</style>
+    <main className="finance-page" style={styles.page}>
     <a href="/" className="module-back-button">← Back to Dashboard</a>
     <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
       <a href="/finance-backup" style={{ color: "#526d61", fontSize: 12, fontWeight: 600 }}>Finance Data Backup</a>
@@ -1568,7 +1583,7 @@ export default function FinancePage() {
       <div style={styles.modal} role="dialog" aria-modal="true" aria-labelledby="transaction-modal-title">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
           <div><h2 id="transaction-modal-title" style={{ fontSize: 19, margin: "0 0 5px" }}>{editingTransactionId !== null ? "Edit Transaction" : `Add ${transactionType}`}</h2><p style={{ ...styles.muted, margin: 0 }}>Enter your transaction details below.</p></div>
-          <button type="button" aria-label="Close" style={{ border: "1px solid #e3e7e1", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeTransactionForm}>×</button>
+          <button type="button" aria-label="Close" style={{ border: "1px solid #e6e7df", background: "#fff", color: "#68776f", borderRadius: 8, width: 34, height: 34, fontSize: 19, cursor: "pointer" }} onClick={closeTransactionForm}>×</button>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>{(["Income", "Expense", "Transfer"] as TransactionType[]).map((type) => <button key={type} type="button" onClick={() => { setTransactionType(type); setCategory(""); setAccount(""); setFromAccount(""); setToAccount(""); }} style={{ ...styles.tab, ...(transactionType === type ? styles.activeTab : {}) }}>{type}</button>)}</div>
         <form onSubmit={saveTransaction}>
@@ -1618,5 +1633,6 @@ export default function FinancePage() {
         </div><div style={{ display: "flex", gap: 8, marginTop: 20 }}><button type="submit" style={styles.submit}>Save Record</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div></form></>}
       </div>
     </div>}
-  </main>;
+    </main>
+  </>;
 }
