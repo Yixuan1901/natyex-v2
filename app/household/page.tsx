@@ -927,6 +927,175 @@ export default function HouseholdPage() {
             </section>
           )}
 
+          {formOpen && activeTab === "inventory" && (
+            <div
+              role="presentation"
+              onClick={resetForm}
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 1200,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 18,
+                background: "rgba(35, 42, 37, 0.48)",
+                backdropFilter: "blur(3px)",
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="household-item-form-title"
+                onClick={(event) => event.stopPropagation()}
+                style={{
+                  width: "min(680px, 100%)",
+                  maxHeight: "min(88vh, 820px)",
+                  overflowY: "auto",
+                  padding: 24,
+                  borderRadius: 18,
+                  background: "#fff",
+                  boxShadow: "0 20px 60px rgba(0,0,0,0.22)",
+                }}
+              >
+                  <form
+                    onSubmit={handleSaveItem}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: 14,
+                    }}
+                  >
+                    <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                      <h3 id="household-item-form-title" style={{ margin: 0, color: "#51483f", fontSize: 19 }}>
+                        {editingItem ? "Edit Inventory Item" : "New Inventory Item"}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        aria-label="Close form"
+                        style={{ ...secondaryButton, width: 36, height: 36, padding: 0, fontSize: 20 }}
+                      >
+                        ×
+                      </button>
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Item Name *</label>
+                      <input
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Eggs"
+                        required
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Category *</label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        required
+                        style={inputStyle}
+                      >
+                        <option value="">Select Category</option>
+                        {categories.map((item) => (
+                          <option key={item} value={item}>
+                            {item}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Brand</label>
+                      <input
+                        value={brand}
+                        onChange={(e) => setBrand(e.target.value)}
+                        placeholder="Optional"
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Unit *</label>
+                      <input
+                        value={unit}
+                        onChange={(e) => setUnit(e.target.value)}
+                        placeholder="pcs, tray, pack..."
+                        required
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Current Stock</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={currentStock}
+                        onChange={(e) => setCurrentStock(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Low Stock Threshold</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={lowThreshold}
+                        onChange={(e) => setLowThreshold(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div>
+                      <label style={labelStyle}>Target Stock</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={targetStock}
+                        onChange={(e) => setTargetStock(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <label style={labelStyle}>Notes</label>
+                      <input
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Optional notes"
+                        style={inputStyle}
+                      />
+                    </div>
+  
+                    <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 4, flexWrap: "wrap" }}>
+                      <button type="submit" disabled={saving} style={primaryButton}>
+                        {saving
+                          ? "Saving..."
+                          : editingItem
+                            ? "Save Changes"
+                            : "Add to Inventory"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        style={secondaryButton}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+              </div>
+            </div>
+          )}
+
           {activeTab === "inventory" && (
             <section className="settings-card">
               <div
@@ -948,12 +1117,8 @@ export default function HouseholdPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (formOpen) {
-                      resetForm();
-                    } else {
-                      setEditingItem(null);
-                      setFormOpen(true);
-                    }
+                    resetForm();
+                    setFormOpen(true);
                   }}
                   style={primaryButton}
                 >
@@ -995,139 +1160,6 @@ export default function HouseholdPage() {
                   </h2>
                 </div>
               </div>
-
-              {formOpen && (
-                <form
-                  onSubmit={handleSaveItem}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: 12,
-                    marginTop: 20,
-                    padding: 16,
-                    borderRadius: 12,
-                    background: "#faf8f4",
-                  }}
-                >
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <h3 style={{ margin: 0 }}>
-                      {editingItem ? "Edit Inventory Item" : "New Inventory Item"}
-                    </h3>
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Item Name *</label>
-                    <input
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Eggs"
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Category *</label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      required
-                      style={inputStyle}
-                    >
-                      <option value="">Select Category</option>
-                      {categories.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Brand</label>
-                    <input
-                      value={brand}
-                      onChange={(e) => setBrand(e.target.value)}
-                      placeholder="Optional"
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Unit *</label>
-                    <input
-                      value={unit}
-                      onChange={(e) => setUnit(e.target.value)}
-                      placeholder="pcs, tray, pack..."
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Current Stock</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={currentStock}
-                      onChange={(e) => setCurrentStock(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Low Stock Threshold</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={lowThreshold}
-                      onChange={(e) => setLowThreshold(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={labelStyle}>Target Stock</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={targetStock}
-                      onChange={(e) => setTargetStock(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label style={labelStyle}>Notes</label>
-                    <input
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Optional notes"
-                      style={inputStyle}
-                    />
-                  </div>
-
-                  <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8 }}>
-                    <button type="submit" disabled={saving} style={primaryButton}>
-                      {saving
-                        ? "Saving..."
-                        : editingItem
-                          ? "Save Changes"
-                          : "Add to Inventory"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetForm}
-                      style={secondaryButton}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
 
               {inventory.length === 0 ? (
                 <p style={{ color: "#82776c", marginTop: 22 }}>
