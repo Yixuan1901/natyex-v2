@@ -1102,6 +1102,10 @@ export default function FinancePage() {
             </tr>;
           })}</tbody>
         </table></div>
+        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <span style={styles.muted}>Combined monthly fixed expenses</span>
+          <strong style={{ color: "#526d61" }}>RM {money(fixedExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong>
+        </div>
         {filterMonth !== localToday().slice(0, 7) && <p style={{ ...styles.muted, marginTop: 12 }}>You can view previous months here. Mark as Paid is available for the current month only.</p>}
       </div>
     </>;
