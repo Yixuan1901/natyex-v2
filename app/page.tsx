@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "../lib/supabase/server";
 import { signOut } from "./actions";
 import DashboardCreateMenu from "./dashboard-create-menu";
+import DashboardHighlights from "./dashboard-highlights";
 
 const modules = [
   {
@@ -110,6 +111,8 @@ export default async function Home() {
 
         <DashboardCreateMenu />
       </section>
+
+      <DashboardHighlights />
 
       <section className="module-grid">
         {modules.map((item) => (
