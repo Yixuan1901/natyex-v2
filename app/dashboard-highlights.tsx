@@ -37,6 +37,7 @@ function money(value: number) {
 
 export default function DashboardHighlights() {
   const [available, setAvailable] = useState<number | null>(null);
+  const [showAvailable, setShowAvailable] = useState(true);
   const [events, setEvents] = useState<DashboardEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -135,11 +136,24 @@ export default function DashboardHighlights() {
 
   return (
     <section style={{ display: "grid", gridTemplateColumns: "minmax(240px, 0.8fr) minmax(320px, 1.5fr)", gap: 16, margin: "24px 0" }}>
-      <a href="/finance" style={{ display: "block", padding: 22, borderRadius: 16, background: "#edf2ed", border: "1px solid #dce6dd", color: "#40594d", textDecoration: "none" }}>
-        <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>FINANCE · AVAILABLE TO SPEND</p>
-        <div style={{ fontSize: 27, fontWeight: 750, margin: "12px 0 6px" }}>{loading ? "Loading…" : available === null ? "—" : money(available)}</div>
-        <p style={{ margin: 0, fontSize: 12, opacity: 0.78 }}>Current household balance · View Finance →</p>
-      </a>
+      <div style={{ display: "block", padding: 22, borderRadius: 16, background: "#edf2ed", border: "1px solid #dce6dd", color: "#40594d" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>FINANCE · AVAILABLE TO SPEND</p>
+          <button
+            type="button"
+            onClick={() => setShowAvailable((current) => !current)}
+            aria-label={showAvailable ? "Hide available to spend amount" : "Show available to spend amount"}
+            title={showAvailable ? "Hide amount" : "Show amount"}
+            style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer", padding: 4, fontSize: 19, lineHeight: 1 }}
+          >
+            {showAvailable ? "👁" : "🙈"}
+          </button>
+        </div>
+        <div style={{ fontSize: 27, fontWeight: 750, margin: "12px 0 6px", fontVariantNumeric: "tabular-nums" }}>
+          {loading ? "Loading…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}
+        </div>
+        <a href="/finance" style={{ color: "#526d61", fontSize: 12, opacity: 0.85, textDecoration: "none" }}>Current household balance · View Finance →</a>
+      </div>
 
       <div style={{ padding: 22, borderRadius: 16, background: "#fff", border: "1px solid #e5e9e4", color: "#405047" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
