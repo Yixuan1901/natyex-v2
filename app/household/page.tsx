@@ -854,13 +854,7 @@ export default function HouseholdPage() {
 
   return (
     <main className="settings-page">
-      <a
-        href="/"
-        className="back-link"
-        style={{ marginBottom: 16, display: "inline-block" }}
-      >
-        ← Dashboard
-      </a>
+      <a href="/" className="module-back-button">← Back to Dashboard</a>
 
       <p className="eyebrow">PERSONAL & HOME MANAGEMENT</p>
       <h1>Household</h1>
