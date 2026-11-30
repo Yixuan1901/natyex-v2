@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { createClient } from "../../lib/supabase/client";
 import { FINANCE_ACCOUNTS, syncPurchaseExpense } from "../../lib/finance/syncPurchaseExpense";
 
@@ -927,7 +928,7 @@ export default function HouseholdPage() {
             </section>
           )}
 
-          {formOpen && activeTab === "inventory" && (
+          {formOpen && activeTab === "inventory" && createPortal((
             <div
               role="presentation"
               onClick={resetForm}
@@ -1094,7 +1095,7 @@ export default function HouseholdPage() {
                   </form>
               </div>
             </div>
-          )}
+          ), document.body)}
 
           {activeTab === "inventory" && (
             <section className="settings-card">
