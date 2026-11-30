@@ -83,7 +83,7 @@ const accounts = [
 ];
 const bankAccounts = accounts.filter((name) => !["TNG Wallet (Fer)", "TNG Wallet (YX)", "BigPay", "Versa", "Cash"].includes(name));
 const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
-const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Offering", "Others"];
+const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Offering", "To Claim", "Others"];
 
 const defaultFixedExpenses: FixedExpense[] = [
   { id: "house-loan", name: "House Loan", category: "Others", amount: "", account: "" },
@@ -92,8 +92,8 @@ const defaultFixedExpenses: FixedExpense[] = [
   { id: "coway", name: "Coway", category: "Others", amount: "", account: "" },
   { id: "phone", name: "Phone (018*3)", category: "Others", amount: "", account: "" },
   { id: "parent-fer", name: "Parent (Fer)", category: "Others", amount: "", account: "" },
-  { id: "car-pqa", name: "Car (PQA 7749)", category: "Transport", amount: "", account: "" },
-  { id: "car-prr", name: "Car (PRR 7749)", category: "Transport", amount: "", account: "" },
+  { id: "car-pqa", name: "Car (PQA 7749)", category: "Others", amount: "", account: "" },
+  { id: "car-prr", name: "Car (PRR 7749)", category: "Others", amount: "", account: "" },
   { id: "ptptn-fer", name: "PTPTN (Fer)", category: "Others", amount: "", account: "" },
   { id: "ptptn-yx", name: "PTPTN (YX)", category: "Others", amount: "", account: "" },
   { id: "insurance-fer", name: "Insurance (Fer)", category: "Others", amount: "", account: "" },
@@ -997,9 +997,14 @@ export default function FinancePage() {
     const outstandingReceivables = receivables
       .filter((item) => activeView === "NATYEX" || item.owner === activeView)
       .reduce((sum, item) => sum + Math.max(0, item.amount - item.received), 0);
+    const claimTransactions = transactions.filter((item) => activeView === "NATYEX" || item.belongsTo === activeView);
+    const outstandingClaims = Math.max(0,
+      claimTransactions.filter((item) => item.type === "Expense" && item.category === "To Claim").reduce((sum, item) => sum + item.amount, 0) -
+      claimTransactions.filter((item) => item.type === "Income" && item.category.trim().toLowerCase() === "reimbursement").reduce((sum, item) => sum + item.amount, 0)
+    );
     const monthlyLeftover =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
-      totalFDPrincipal + outstandingReceivables -
+      totalFDPrincipal + outstandingReceivables + outstandingClaims -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
@@ -1567,7 +1572,7 @@ export default function FinancePage() {
             <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
             <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
             {transactionType === "Expense" && <label style={styles.field}><span style={styles.fieldLabel}>Expense Category</span><select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.map((item) => <option key={item} value={item}>{item}</option>)}{editingTransactionId !== null && category && !expenseCategories.includes(category) && <option value={category}>{category}</option>}</select></label>}
-            {transactionType === "Income" && <label style={styles.field}><span style={styles.fieldLabel}>Income Category</span><input style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary" /></label>}
+            {transactionType === "Income" && <label style={styles.field}><span style={styles.fieldLabel}>Income Category</span><input style={styles.input} list="finance-income-categories" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary or Reimbursement" /><datalist id="finance-income-categories"><option value="Salary" /><option value="Reimbursement" /><option value="Other Income" /></datalist></label>}
             {transactionType === "Transfer" ? <>
               <label style={styles.field}><span style={styles.fieldLabel}>From Account</span><select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required><option value="">Choose source account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label style={styles.field}><span style={styles.fieldLabel}>To Account</span><select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required><option value="">Choose destination account</option>{accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
