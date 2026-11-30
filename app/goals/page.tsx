@@ -833,18 +833,7 @@ export default function GoalsPage() {
 
   return (
     <main className="settings-page">
-      <a
-        href="/"
-        style={{ ...dashboardButtonStyle, marginBottom: 16 }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "#e2e9d9";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "#edf0e7";
-        }}
-      >
-        ← Dashboard
-      </a>
+      <a href="/" className="module-back-button">← Back to Dashboard</a>
 
       <p className="eyebrow">PERSONAL DEVELOPMENT</p>
       <h1>Goals</h1>
