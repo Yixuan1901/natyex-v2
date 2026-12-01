@@ -1007,7 +1007,8 @@ export default function FinancePage() {
       .reduce((sum, item) => sum + Math.max(0, item.amount - item.received), 0);
     const availableToSpend =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
-      totalFDPrincipal -
+      totalFDPrincipal +
+      outstandingReceivables -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
