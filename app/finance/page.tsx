@@ -1002,14 +1002,12 @@ export default function FinancePage() {
         transaction.date.startsWith(filterMonth)
       ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-    const claimTransactions = transactions.filter((item) => activeView === "NATYEX" || item.belongsTo === activeView);
-    const outstandingClaims = Math.max(0,
-      claimTransactions.filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() === "to claim").reduce((sum, item) => sum + item.amount, 0) -
-      claimTransactions.filter((item) => item.type === "Income" && item.category.trim().toLowerCase() === "reimbursement").reduce((sum, item) => sum + item.amount, 0)
-    );
+    const outstandingReceivables = receivables
+      .filter((item) => activeView === "NATYEX" || item.owner === activeView)
+      .reduce((sum, item) => sum + Math.max(0, item.amount - item.received), 0);
     const availableToSpend =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
-      totalFDPrincipal + outstandingClaims -
+      totalFDPrincipal -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
@@ -1027,10 +1025,10 @@ export default function FinancePage() {
       </div>
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Money Owed to Us</h3><p style={{ ...styles.muted, margin: 0 }}>Track money people owe and payments received. Outstanding balances are included in Available to Spend.</p></div>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Money Owed to Us</h3><p style={{ ...styles.muted, margin: 0 }}>Track money people owe and payments received. This is tracked separately and is not included in Available to Spend.</p></div>
           <button type="button" style={styles.submit} onClick={() => { resetReceivableForm(); setReceivableFormOpen(true); }}>+ Add Record</button>
         </div>
-        <div style={{ ...styles.metricGrid, marginTop: 14 }}><article style={styles.metricCard}><div style={styles.metricLabel}>Total Outstanding</div><div style={styles.metricValue}>RM {money(outstandingReceivables)}</div><div style={styles.muted}>Included in Available to Spend</div></article></div>
+        <div style={{ ...styles.metricGrid, marginTop: 14 }}><article style={styles.metricCard}><div style={styles.metricLabel}>Total Outstanding</div><div style={styles.metricValue}>RM {money(outstandingReceivables)}</div><div style={styles.muted}>Tracked separately from available funds</div></article></div>
         {receivableFormOpen && <form onSubmit={saveReceivable} style={{ marginTop: 18, padding: 15, border: "1px solid #e6e7df", borderRadius: 12 }}>
           <h4 style={{ margin: "0 0 14px", fontSize: 13 }}>{editingReceivableId === null ? "Add Money Owed Record" : "Edit Money Owed Record"}</h4>
           <div style={styles.formGrid}>
