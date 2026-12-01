@@ -1338,7 +1338,14 @@ export default function FinancePage() {
       <div style={styles.subTabs}>{accountTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveAccountTab(tab)} style={{ ...styles.subTab, ...(activeAccountTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
       {activeAccountTab === "Bank Accounts" && <div style={styles.panel}>
         <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Bank Accounts</h3><p style={{ ...styles.muted, margin: 0 }}>Manually update each bank account balance. No bank connection or automatic sync.</p></div>
-        {renderBalanceCards(bankAccounts)}
+        <div style={{ marginBottom: 20 }}>
+          <h4 style={{ fontSize: 12, color: "#718b83", margin: "0 0 10px", fontWeight: 700 }}>Fer & Dad</h4>
+          {renderBalanceCards(["PBB (Fer)", "CIMB (Fer)", "HLB (Dad)"])}
+        </div>
+        <div>
+          <h4 style={{ fontSize: 12, color: "#718b83", margin: "0 0 10px", fontWeight: 700 }}>Yi Xuan (YX)</h4>
+          {renderBalanceCards(["PBB (YX)", "HLB (YX)", "Maybank (YX)", "RHB (YX)"])}
+        </div>
         <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>
       </div>}
       {activeAccountTab === "Cash / E-wallet" && <div style={styles.panel}>
