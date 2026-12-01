@@ -390,7 +390,18 @@ export default function FinancePage() {
           ...parsed.filter((saved) => !defaultFixedExpenses.some((item) => item.id === saved.id)).map((item) => ({ ...item, category: item.category || "Others" })),
         ]);
       }
-      if (savedBudgets) setBudgets(JSON.parse(savedBudgets));
+      if (savedBudgets) {
+        const parsedBudgets = JSON.parse(savedBudgets) as BudgetEntry[];
+        const latestByCategory = new Map<string, BudgetEntry>();
+        parsedBudgets.forEach((item) => {
+          const existing = latestByCategory.get(item.category);
+          if (!existing || String(item.month || "").localeCompare(String(existing.month || "")) > 0 ||
+            (item.month === existing.month && item.id > existing.id)) {
+            latestByCategory.set(item.category, { ...item, month: "*" });
+          }
+        });
+        setBudgets(Array.from(latestByCategory.values()));
+      }
       if (savedBalances) setBalances({ ...emptyBalances(), ...JSON.parse(savedBalances) });
       if (savedSavings) setSavings(JSON.parse(savedSavings));
       if (savedGoals) setGoals(JSON.parse(savedGoals));
@@ -513,7 +524,7 @@ export default function FinancePage() {
     .filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() !== "to claim")
     .reduce((sum, item) => sum + item.amount, 0), [visibleTransactions]);
 
-  const monthlyBudgets = useMemo(() => budgets.filter((item) => item.month === filterMonth), [budgets, filterMonth]);
+  const monthlyBudgets = budgets;
   const expenseBreakdown = useMemo(() => {
     const result: Record<string, number> = {};
     visibleTransactions.filter((item) => item.type === "Expense").forEach((item) => {
@@ -679,12 +690,12 @@ export default function FinancePage() {
     event.preventDefault();
     const numericAmount = Number(budgetAmount);
     if (!budgetCategory || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
-    const duplicate = monthlyBudgets.find((item) => item.category === budgetCategory && item.id !== editingBudgetId);
-    if (duplicate) { alert("A budget for this category already exists this month."); return; }
+    const duplicate = budgets.find((item) => item.category === budgetCategory && item.id !== editingBudgetId);
+    if (duplicate) { alert("A budget for this category already exists."); return; }
     if (editingBudgetId !== null) {
       setBudgets((current) => current.map((item) => item.id === editingBudgetId
-        ? { ...item, month: filterMonth, category: budgetCategory, amount: numericAmount } : item));
-    } else setBudgets((current) => [...current, { id: Date.now(), month: filterMonth, category: budgetCategory, amount: numericAmount }]);
+        ? { ...item, month: "*", category: budgetCategory, amount: numericAmount } : item));
+    } else setBudgets((current) => [...current, { id: Date.now(), month: "*", category: budgetCategory, amount: numericAmount }]);
     cancelBudgetEdit();
   }
   function editBudget(item: BudgetEntry) {
@@ -696,7 +707,7 @@ export default function FinancePage() {
     if (editModal === "budget") setEditModal(null);
   }
   function deleteBudget(id: number) {
-    if (!window.confirm("Delete this monthly budget?")) return;
+    if (!window.confirm("Delete this budget category?")) return;
     setBudgets((current) => current.filter((item) => item.id !== id));
     if (editingBudgetId === id) cancelBudgetEdit();
   }
@@ -1137,8 +1148,7 @@ export default function FinancePage() {
       <div style={styles.subTabs}>{budgetTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveBudgetTab(tab)} style={{ ...styles.subTab, ...(activeBudgetTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
       {activeBudgetTab === "Monthly Budget" && <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Budget</h3><p style={{ ...styles.muted, margin: 0 }}>Set optional monthly spending limits by category.</p></div>
-          <label style={styles.field}><span style={styles.fieldLabel}>Budget Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Budget</h3><p style={{ ...styles.muted, margin: 0 }}>Set your reusable household budget. The same limits apply every month.</p></div>
         </div>
         {editingBudgetId === null && <form onSubmit={saveBudget}>
           <div style={styles.formGrid}>
@@ -1156,7 +1166,7 @@ export default function FinancePage() {
           {totalBudget > 0 && <div style={{ marginTop: 18 }}><div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#78847e" }}><span>Budget used</span><strong>{budgetUsage.toFixed(1)}%</strong></div><div style={{ height: 8, borderRadius: 20, background: "#edf0eb", overflow: "hidden", marginTop: 8 }}><div style={{ width: `${Math.min(budgetUsage, 100)}%`, height: "100%", background: budgetUsage > 100 ? "#b98273" : "#718b83" }} /></div></div>}
         </div>
         <div style={{ marginTop: 22 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Category Budgets</h4>
-          {monthlyBudgets.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No budgets set for this month. Add a budget whenever you need one.</p> :
+          {monthlyBudgets.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No budgets set yet. Add your household budget categories here.</p> :
             <div style={styles.tableWrap}><table style={styles.table}><thead><tr>{["Category", "Budget (RM)", "Actual (RM)", "Remaining (RM)", "Actions"].map((label) => <th key={label} style={styles.th}>{label}</th>)}</tr></thead><tbody>
               {monthlyBudgets.map((item) => {
                 const actual = expenseBreakdown.find((entry) => entry.name === item.category)?.total || 0;
