@@ -1446,10 +1446,6 @@ export default function HotWheelsPage() {
                 <h2>{totalCollectionCount}</h2>
               </div>
               <div>
-                <p className="eyebrow">COLLECTED</p>
-                <h2>{collectedCount}</h2>
-              </div>
-              <div>
                 <p className="eyebrow">TOTAL SPENT</p>
                 <h2>{money(totalSpent)}</h2>
               </div>
