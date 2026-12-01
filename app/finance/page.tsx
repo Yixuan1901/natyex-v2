@@ -1002,17 +1002,13 @@ export default function FinancePage() {
         transaction.date.startsWith(filterMonth)
       ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-    const totalToClaim = transactions
-      .filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() === "to claim")
-      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-    const totalReimbursements = transactions
-      .filter((item) => item.type === "Income" && item.category.trim().toLowerCase() === "reimbursement")
-      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-    const outstandingClaims = Math.max(0, totalToClaim - totalReimbursements);
+    const outstandingReceivables = receivables
+      .filter((item) => activeView === "NATYEX" || item.owner === activeView)
+      .reduce((sum, item) => sum + Math.max(0, Number(item.amount) - Number(item.received)), 0);
     const availableToSpend =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
       totalFDPrincipal +
-      outstandingClaims -
+      outstandingReceivables -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
@@ -1030,10 +1026,10 @@ export default function FinancePage() {
       </div>
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Money Owed to Us</h3><p style={{ ...styles.muted, margin: 0 }}>Track money people owe and payments received. These records are kept separate and are not included in Available to Spend.</p></div>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Money Owed to Us</h3><p style={{ ...styles.muted, margin: 0 }}>Track money people owe and payments received. Outstanding balances from these records are included in Available to Spend.</p></div>
           <button type="button" style={styles.submit} onClick={() => { resetReceivableForm(); setReceivableFormOpen(true); }}>+ Add Record</button>
         </div>
-        <div style={{ ...styles.metricGrid, marginTop: 14 }}><article style={styles.metricCard}><div style={styles.metricLabel}>Total Outstanding</div><div style={styles.metricValue}>RM {money(outstandingReceivables)}</div><div style={styles.muted}>Not included in Available to Spend</div></article></div>
+        <div style={{ ...styles.metricGrid, marginTop: 14 }}><article style={styles.metricCard}><div style={styles.metricLabel}>Total Outstanding</div><div style={styles.metricValue}>RM {money(outstandingReceivables)}</div><div style={styles.muted}>Included in Available to Spend</div></article></div>
         {receivableFormOpen && <form onSubmit={saveReceivable} style={{ marginTop: 18, padding: 15, border: "1px solid #e6e7df", borderRadius: 12 }}>
           <h4 style={{ margin: "0 0 14px", fontSize: 13 }}>{editingReceivableId === null ? "Add Money Owed Record" : "Edit Money Owed Record"}</h4>
           <div style={styles.formGrid}>
