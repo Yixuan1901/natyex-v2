@@ -348,12 +348,14 @@ export default function HotWheelsPage() {
       0
     );
 
-  // Total spent: all collection purchase costs, adjusted by realised resale profit/loss.
+  // Total spent: own-collection purchase costs, minus resale profit or plus resale loss.
   const totalSpent =
-    data.collection.reduce(
-      (sum, item) => sum + Number(item.purchase_price || 0),
-      0
-    ) + totalResellProfitLoss;
+    data.collection
+      .filter(isOwnCollection)
+      .reduce(
+        (sum, item) => sum + Number(item.purchase_price || 0),
+        0
+      ) - totalResellProfitLoss;
 
   // All purchases in the selected month, independent of search and sorting.
   const monthlyPurchases = useMemo(
