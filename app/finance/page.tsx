@@ -506,7 +506,7 @@ export default function FinancePage() {
   }, { income: 0, expenses: 0 }), [visibleTransactions]);
 
   const overviewIncome = useMemo(() => visibleTransactions
-    .filter((item) => item.type === "Income" && item.category.trim().toLowerCase() !== "to claim")
+    .filter((item) => item.type === "Income" && item.category.trim().toLowerCase() === "salary")
     .reduce((sum, item) => sum + item.amount, 0), [visibleTransactions]);
 
   const overviewExpenses = useMemo(() => visibleTransactions
