@@ -354,6 +354,8 @@ export default function HotWheelsPage() {
     return sum + purchasePrice;
   }, 0);
 
+  const totalCollectionCount = data.collection.filter(isOwnCollection).length;
+
   const collectedCount = data.collection.filter(
     (item) => isOwnCollection(item) && item.status !== "sold"
   ).length;
@@ -1442,6 +1444,10 @@ export default function HotWheelsPage() {
                 marginTop: 18,
               }}
             >
+              <div>
+                <p className="eyebrow">TOTAL CARS</p>
+                <h2>{totalCollectionCount}</h2>
+              </div>
               <div>
                 <p className="eyebrow">COLLECTED</p>
                 <h2>{collectedCount}</h2>
