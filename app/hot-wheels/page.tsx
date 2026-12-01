@@ -335,6 +335,8 @@ export default function HotWheelsPage() {
   const modelName = (id: string) =>
     data.models.find((model) => model.id === id)?.model_name || "Unknown Model";
 
+  const totalCollectionCount = data.collection.filter(isOwnCollection).length;
+
   const totalResellProfitLoss = data.collection
     .filter((item) =>
       isResale(item) &&
