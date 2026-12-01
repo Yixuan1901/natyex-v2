@@ -335,13 +335,6 @@ export default function HotWheelsPage() {
   const modelName = (id: string) =>
     data.models.find((model) => model.id === id)?.model_name || "Unknown Model";
 
-  // Total spent: all collection purchase costs, adjusted by realised resale profit/loss.
-  const totalSpent =
-    data.collection.reduce(
-      (sum, item) => sum + Number(item.purchase_price || 0),
-      0
-    ) + totalResellProfitLoss;
-
   const totalResellProfitLoss = data.collection
     .filter((item) =>
       isResale(item) &&
@@ -354,6 +347,13 @@ export default function HotWheelsPage() {
         sum + Number(item.selling_price) - Number(item.purchase_price || 0),
       0
     );
+
+  // Total spent: all collection purchase costs, adjusted by realised resale profit/loss.
+  const totalSpent =
+    data.collection.reduce(
+      (sum, item) => sum + Number(item.purchase_price || 0),
+      0
+    ) + totalResellProfitLoss;
 
   // All purchases in the selected month, independent of search and sorting.
   const monthlyPurchases = useMemo(
