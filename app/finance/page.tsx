@@ -102,7 +102,7 @@ const defaultFixedExpenses: FixedExpense[] = [
 ];
 
 const overviewItems = [
-  { label: "Monthly Leftover", note: "Available to Spend" },
+  { label: "Available to Spend", note: "Current available funds" },
   { label: "Income", note: "This month" },
   { label: "Expenses", note: "This month" },
 ];
