@@ -505,6 +505,10 @@ export default function FinancePage() {
     return result;
   }, { income: 0, expenses: 0 }), [visibleTransactions]);
 
+  const overviewIncome = useMemo(() => visibleTransactions
+    .filter((item) => item.type === "Income" && item.category.trim().toLowerCase() !== "to claim")
+    .reduce((sum, item) => sum + item.amount, 0), [visibleTransactions]);
+
   const overviewExpenses = useMemo(() => visibleTransactions
     .filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() !== "to claim")
     .reduce((sum, item) => sum + item.amount, 0), [visibleTransactions]);
@@ -1013,8 +1017,8 @@ export default function FinancePage() {
       unpaidFixedExpenses;
     const values = [
       `RM ${money(monthlyLeftover)}`,
-      `RM ${money(totals.income)}`,
-      `RM ${money(totals.expenses)}`,
+      `RM ${money(overviewIncome)}`,
+      `RM ${money(overviewExpenses)}`,
     ];
     return <>
       <div style={styles.section}>
@@ -1061,7 +1065,7 @@ export default function FinancePage() {
             <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
           </div>
         </div>
-        <div style={styles.metricGrid}>{[["Income", totals.income], ["Expenses", overviewExpenses], ["Balance", totals.income - overviewExpenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
+        <div style={styles.metricGrid}>{[["Income", overviewIncome], ["Expenses", overviewExpenses], ["Balance", overviewIncome - overviewExpenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 850 }}>
             <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
