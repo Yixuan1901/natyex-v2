@@ -1093,39 +1093,7 @@ export default function HotWheelsPage() {
             })}
           </tbody>
         </table>
-        {isResellTab && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              marginTop: 16,
-            }}
-          >
-            <div
-              style={{
-                minWidth: 220,
-                padding: "16px 20px",
-                borderRadius: 12,
-                background: "#f3eee7",
-                textAlign: "right",
-              }}
-            >
-              <p className="eyebrow" style={{ margin: 0 }}>
-                TOTAL PROFIT / LOSS
-              </p>
-              <h2
-                style={{
-                  margin: "8px 0 0",
-                  color: totalResellProfitLoss >= 0 ? "#526d61" : "#a3483d",
-                }}
-              >
-                {totalResellProfitLoss >= 0 ? "+" : ""}
-                {money(totalResellProfitLoss)}
-              </h2>
-            </div>
-          </div>
-        )}
-      </div>
+              </div>
     );
   }
 
@@ -1657,6 +1625,32 @@ export default function HotWheelsPage() {
                   </button>
                 </div>
               </>
+            )}
+
+            {activeTab === "resell" && (
+              <section
+                className="settings-card"
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  marginBottom: 16,
+                }}
+              >
+                <div style={{ minWidth: 220, textAlign: "right" }}>
+                  <p className="eyebrow" style={{ margin: 0 }}>
+                    TOTAL PROFIT / LOSS
+                  </p>
+                  <h2
+                    style={{
+                      margin: "8px 0 0",
+                      color: totalResellProfitLoss >= 0 ? "#526d61" : "#a3483d",
+                    }}
+                  >
+                    {totalResellProfitLoss >= 0 ? "+" : ""}
+                    {money(totalResellProfitLoss)}
+                  </h2>
+                </div>
+              </section>
             )}
 
             <input
