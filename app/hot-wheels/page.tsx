@@ -1546,10 +1546,27 @@ export default function HotWheelsPage() {
             {activeTab === "collection" && (
               <section
                 className="settings-card"
-                style={{ marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  marginBottom: 16,
+                }}
               >
-                <p className="eyebrow" style={{ margin: 0 }}>MY COLLECTION TOTAL</p>
-                <h2 style={{ margin: 0 }}>{data.collection.filter(isOwnCollection).length} cars</h2>
+                <div style={{ minWidth: 220, textAlign: "right" }}>
+                  <p className="eyebrow" style={{ margin: 0 }}>
+                    TOTAL PURCHASE PRICE
+                  </p>
+                  <h2 style={{ margin: "8px 0 0", color: "#a85f40" }}>
+                    {money(
+                      data.collection
+                        .filter(isOwnCollection)
+                        .reduce(
+                          (sum, item) => sum + Number(item.purchase_price || 0),
+                          0
+                        )
+                    )}
+                  </h2>
+                </div>
               </section>
             )}
 
