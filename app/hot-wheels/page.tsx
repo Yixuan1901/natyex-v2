@@ -1543,6 +1543,16 @@ export default function HotWheelsPage() {
               )}
             </div>
 
+            {activeTab === "collection" && (
+              <section
+                className="settings-card"
+                style={{ marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}
+              >
+                <p className="eyebrow" style={{ margin: 0 }}>MY COLLECTION TOTAL</p>
+                <h2 style={{ margin: 0 }}>{data.collection.filter(isOwnCollection).length} cars</h2>
+              </section>
+            )}
+
             {activeTab !== "purchases" && (
               <div className="settings-card" style={{ marginBottom: 16 }}>
                 <h3 style={{ marginTop: 0 }}>Sort Records</h3>
