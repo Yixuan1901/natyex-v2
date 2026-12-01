@@ -335,30 +335,12 @@ export default function HotWheelsPage() {
   const modelName = (id: string) =>
     data.models.find((model) => model.id === id)?.model_name || "Unknown Model";
 
-  // Net collection value: own-collection cost + unsold resale cost
-  // + realised profit/loss from resale items already sold.
-  const totalSpent = data.collection.reduce((sum, item) => {
-    const purchasePrice = Number(item.purchase_price || 0);
-
-    if (isOwnCollection(item)) {
-      return sum + purchasePrice;
-    }
-
-    if (item.status === "sold") {
-      if (item.selling_price === null || item.selling_price === undefined) {
-        return sum;
-      }
-      return sum + Number(item.selling_price) - purchasePrice;
-    }
-
-    return sum + purchasePrice;
-  }, 0);
-
-  const totalCollectionCount = data.collection.filter(isOwnCollection).length;
-
-  const collectedCount = data.collection.filter(
-    (item) => isOwnCollection(item) && item.status !== "sold"
-  ).length;
+  // Total spent: all collection purchase costs, adjusted by realised resale profit/loss.
+  const totalSpent =
+    data.collection.reduce(
+      (sum, item) => sum + Number(item.purchase_price || 0),
+      0
+    ) + totalResellProfitLoss;
 
   const totalResellProfitLoss = data.collection
     .filter((item) =>
