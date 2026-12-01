@@ -23,8 +23,6 @@ const STORAGE = {
 };
 
 const DEFAULT_FIXED_EXPENSES = [
-  "house-loan", "management-fee", "wifi", "coway", "phone", "parent-fer",
-  "car-pqa", "car-prr", "ptptn-fer", "ptptn-yx", "insurance-fer", "insurance-yx", "dad",
 ];
 
 function localDate(date: Date) {
@@ -88,17 +86,13 @@ export default function DashboardHighlights() {
           const deposits = read(STORAGE.fixedDeposits) as Array<{ principal: number }>;
           const receivables = read(STORAGE.receivables) as Array<{ amount: number; received: number }>;
           const month = todayKey.slice(0, 7);
-          const fixedExpenses = DEFAULT_FIXED_EXPENSES.map((id) => fixedSaved.find((item) => item.id === id)).filter(Boolean);
-          const unpaidFixed = fixedExpenses
-            .filter((item) => !transactions.some((tx) => tx.type === "Expense" && tx.fixedItemId === item!.id && tx.date.startsWith(month)))
-            .reduce((sum, item) => sum + (Number(item?.amount) || 0), 0);
+          const unpaidFixed = fixedSaved
+            .filter((item) => !transactions.some((tx) => tx.type === "Expense" && tx.fixedItemId === item.id && tx.date.startsWith(month)))
+            .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
           const outstandingReceivables = receivables.reduce((sum, item) => sum + Math.max(0, Number(item.amount) - Number(item.received)), 0);
-          const totalClaims = transactions.filter((tx) => tx.type === "Expense" && tx.category === "To Claim").reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-          const reimbursements = transactions.filter((tx) => tx.type === "Income" && String(tx.category).trim().toLowerCase() === "reimbursement").reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-          const outstandingClaims = Math.max(0, totalClaims - reimbursements);
           const total = Object.values(balances || {}).reduce((sum, value) => sum + (Number(value) || 0), 0)
             + deposits.reduce((sum, item) => sum + (Number(item.principal) || 0), 0)
-            + outstandingReceivables + outstandingClaims
+            + outstandingReceivables
             - goals.reduce((sum, item) => sum + (Number(item.saved) || 0), 0)
             - unpaidFixed;
           setAvailable(total);
