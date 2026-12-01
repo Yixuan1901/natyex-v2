@@ -1002,9 +1002,14 @@ export default function FinancePage() {
         transaction.date.startsWith(filterMonth)
       ))
       .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const claimTransactions = transactions.filter((item) => activeView === "NATYEX" || item.belongsTo === activeView);
+    const outstandingClaims = Math.max(0,
+      claimTransactions.filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() === "to claim").reduce((sum, item) => sum + item.amount, 0) -
+      claimTransactions.filter((item) => item.type === "Income" && item.category.trim().toLowerCase() === "reimbursement").reduce((sum, item) => sum + item.amount, 0)
+    );
     const availableToSpend =
       Object.values(balances).reduce((sum, value) => sum + (Number(value) || 0), 0) +
-      totalFDPrincipal -
+      totalFDPrincipal + outstandingClaims -
       protectedSavingsGoals -
       unpaidFixedExpenses;
     const values = [
