@@ -163,25 +163,25 @@ export default function DashboardHighlights() {
         })}
       </div>
 
-      <a href="/finance" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "9px 12px", borderRadius: 10, background: "#edf2ed", border: "1px solid #dce6dd", color: "#526d61", textDecoration: "none" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap", fontSize: 11 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", borderRadius: 10, background: "#edf2ed", border: "1px solid #dce6dd", color: "#526d61" }}>
+        <a href="/finance" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap", color: "inherit", textDecoration: "none", fontSize: 11 }}>
           <strong style={{ letterSpacing: 0.4 }}>AVAILABLE</strong>
           <span style={{ fontSize: 12, fontWeight: 700 }}>{loading ? "…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}</span>
           <span style={{ opacity: 0.65 }}>·</span>
           <strong style={{ letterSpacing: 0.4 }}>PER DAY</strong>
           <span style={{ fontSize: 12, fontWeight: 700 }}>{loading ? "…" : available === null ? "—" : showAvailable ? money(available / daysRemainingInCurrentMonth()) : "RM ••••••"}</span>
-        </span>
+          <span style={{ marginLeft: 2, fontSize: 11 }}>Finance →</span>
+        </a>
         <button
           type="button"
-          onClick={(event) => { event.preventDefault(); event.stopPropagation(); setShowAvailable((current) => !current); }}
+          onClick={() => setShowAvailable((current) => !current)}
           aria-label={showAvailable ? "Hide available amounts" : "Show available amounts"}
           title={showAvailable ? "Hide amounts" : "Show amounts"}
           style={{ flex: "0 0 auto", border: 0, background: "transparent", color: "#526d61", cursor: "pointer", padding: 2, fontSize: 15, lineHeight: 1 }}
         >
           {showAvailable ? "👁" : "🙈"}
         </button>
-        <span style={{ flex: "0 0 auto", fontSize: 11 }}>Finance →</span>
-      </a>
+      </div>
     </section>
   );
 }
