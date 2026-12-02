@@ -1301,7 +1301,39 @@ export default function HouseholdPage() {
                 Review, edit or delete purchase and consumption records.
               </p>
 
-              {editingTransaction && (
+              {editingTransaction && createPortal((
+                <div
+                  role="presentation"
+                  onClick={cancelTransactionEdit}
+                  style={{
+                    position: "fixed",
+                    inset: 0,
+                    zIndex: 1200,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 18,
+                    background: "rgba(35, 42, 37, 0.48)",
+                    backdropFilter: "blur(3px)",
+                  }}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="household-transaction-edit-title"
+                    onClick={(event) => event.stopPropagation()}
+                    style={{
+                      width: "min(560px, calc(100vw - 32px))",
+                      maxHeight: "calc(100dvh - 32px)",
+                      overflowY: "auto",
+                      overscrollBehavior: "contain",
+                      boxSizing: "border-box",
+                      padding: "clamp(16px, 4vw, 24px)",
+                      borderRadius: 18,
+                      background: "#fff",
+                      boxShadow: "0 20px 60px rgba(0,0,0,0.22)",
+                    }}
+                  >
                 <form
                   onSubmit={saveTransactionEdit}
                   style={{
@@ -1315,7 +1347,7 @@ export default function HouseholdPage() {
                   }}
                 >
                   <div style={{ gridColumn: "1 / -1" }}>
-                    <h3 style={{ margin: 0 }}>
+                    <h3 id="household-transaction-edit-title" style={{ margin: 0 }}>
                       Edit{" "}
                       {editingTransaction.transaction_type === "purchase"
                         ? "Purchase"
@@ -1389,7 +1421,9 @@ export default function HouseholdPage() {
                     </button>
                   </div>
                 </form>
-              )}
+                  </div>
+                </div>
+              ), document.body)}
 
               {transactions.length === 0 ? (
                 <p style={{ color: "#82776c" }}>
