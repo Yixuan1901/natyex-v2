@@ -33,6 +33,11 @@ function money(value: number) {
   return `RM ${value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function daysRemainingInCurrentMonth() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+}
+
 export default function DashboardHighlights() {
   const [available, setAvailable] = useState<number | null>(null);
   const [showAvailable, setShowAvailable] = useState(true);
@@ -143,8 +148,19 @@ export default function DashboardHighlights() {
             {showAvailable ? "👁" : "🙈"}
           </button>
         </div>
-        <div style={{ fontSize: 27, fontWeight: 750, margin: "12px 0 6px", fontVariantNumeric: "tabular-nums" }}>
-          {loading ? "Loading…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, margin: "12px 0 8px" }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: "0 0 5px", fontSize: 10, fontWeight: 700, letterSpacing: 0.7, opacity: 0.75 }}>AVAILABLE</p>
+            <div style={{ fontSize: 22, fontWeight: 750, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+              {loading ? "Loading…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}
+            </div>
+          </div>
+          <div style={{ minWidth: 0, borderLeft: "1px solid #d2dfd5", paddingLeft: 12 }}>
+            <p style={{ margin: "0 0 5px", fontSize: 10, fontWeight: 700, letterSpacing: 0.7, opacity: 0.75 }}>PER DAY</p>
+            <div style={{ fontSize: 22, fontWeight: 750, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+              {loading ? "Loading…" : available === null ? "—" : showAvailable ? money(available / daysRemainingInCurrentMonth()) : "RM ••••••"}
+            </div>
+          </div>
         </div>
         <a href="/finance" style={{ color: "#526d61", fontSize: 12, opacity: 0.85, textDecoration: "none" }}>Current household balance · View Finance →</a>
       </div>
