@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import BackToTop from "./back-to-top";
 
 export const metadata: Metadata = {
   title: "NATYEX",
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>{children}<BackToTop /></body>
     </html>
   );
 }
