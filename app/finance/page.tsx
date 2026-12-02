@@ -90,7 +90,8 @@ const defaultFixedExpenses: FixedExpense[] = [
   { id: "management-fee", name: "Management Fee", category: "Others", amount: "", account: "" },
   { id: "wifi", name: "Wifi", category: "Others", amount: "", account: "" },
   { id: "coway", name: "Coway", category: "Others", amount: "", account: "" },
-  { id: "phone", name: "Phone (018*3)", category: "Others", amount: "", account: "" },
+  { id: "phone", name: "Phone (018*2)", category: "Others", amount: "", account: "" },
+  { id: "phone-4486", name: "Phone (4486)", category: "Others", amount: "", account: "" },
   { id: "parent-fer", name: "Parent (Fer)", category: "Others", amount: "", account: "" },
   { id: "car-pqa", name: "Car (PQA 7749)", category: "Others", amount: "", account: "" },
   { id: "car-prr", name: "Car (PRR 7749)", category: "Others", amount: "", account: "" },
@@ -389,7 +390,11 @@ export default function FinancePage() {
         }));
       }
       if (savedFixedExpenses) {
-        const parsed = JSON.parse(savedFixedExpenses) as FixedExpense[];
+        const parsed = (JSON.parse(savedFixedExpenses) as FixedExpense[]).map((saved) =>
+          saved.id === "phone" && saved.name === "Phone (018*3)"
+            ? { ...saved, name: "Phone (018*2)" }
+            : saved
+        );
         setFixedExpenses([
           ...defaultFixedExpenses.map((item) => ({ ...item, ...parsed.find((saved) => saved.id === item.id), category: item.category })),
           ...parsed.filter((saved) => !defaultFixedExpenses.some((item) => item.id === saved.id)).map((item) => ({ ...item, category: item.category || "Others" })),
