@@ -1687,31 +1687,7 @@ export default function GoalsPage() {
         </div>
       )}
 
-      {/* Back to Top */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        title="Back to Top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        style={{
-          position: "fixed",
-          right: 24,
-          bottom: 24,
-          zIndex: 900,
-          width: 48,
-          height: 48,
-          borderRadius: "50%",
-          border: "none",
-          background: "#7c8b65",
-          color: "#fff",
-          fontSize: 24,
-          fontWeight: 600,
-          cursor: "pointer",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-        }}
-      >
-        ↑
-      </button>
+      
     </main>
   );
 }
