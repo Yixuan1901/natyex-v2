@@ -853,3 +853,50 @@ footer {
   background: #dce7df;
   color: #40594d;
 }
+
+
+/* Shared Back to Top button */
+.back-to-top-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #dce7df;
+  border-radius: 50%;
+  background: #718b83;
+  color: #fff;
+  font: inherit;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(52, 67, 62, 0.2);
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.back-to-top-button:hover {
+  background: #5d786f;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(52, 67, 62, 0.24);
+}
+
+.back-to-top-button:focus-visible {
+  outline: 3px solid #a8c1b5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .back-to-top-button {
+    right: 16px;
+    bottom: 16px;
+    width: 44px;
+    height: 44px;
+    font-size: 23px;
+  }
+}
