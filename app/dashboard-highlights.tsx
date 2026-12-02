@@ -134,8 +134,35 @@ export default function DashboardHighlights() {
   });
 
   return (
-    <section style={{ display: "grid", gridTemplateColumns: "1fr", gap: 10, margin: "24px 0" }}>
-      <div style={{ padding: 18, borderRadius: 16, background: "#fff", border: "1px solid #e5e9e4", color: "#405047" }}>
+    <section style={{ display: "grid", gridTemplateColumns: "minmax(240px, 0.8fr) minmax(320px, 1.5fr)", gap: 16, margin: "24px 0" }}>
+      <div style={{ display: "block", padding: 22, borderRadius: 16, background: "#edf2ed", border: "1px solid #dce6dd", color: "#40594d" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>FINANCE · AVAILABLE TO SPEND</p>
+          <button
+            type="button"
+            onClick={() => setShowAvailable((current) => !current)}
+            aria-label={showAvailable ? "Hide available to spend amount" : "Show available to spend amount"}
+            title={showAvailable ? "Hide amount" : "Show amount"}
+            style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer", padding: 4, fontSize: 19, lineHeight: 1 }}
+          >
+            {showAvailable ? "👁" : "🙈"}
+          </button>
+        </div>
+        <div style={{ margin: "14px 0 12px", minWidth: 0 }}>
+          <p style={{ margin: "0 0 5px", fontSize: 10, fontWeight: 700, letterSpacing: 0.7, opacity: 0.75 }}>AVAILABLE</p>
+          <div style={{ fontSize: 26, fontWeight: 750, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+            {loading ? "Loading…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 8, borderTop: "1px solid #d2dfd5", fontSize: 11, color: "#526d61" }}>
+          <span style={{ fontWeight: 700, letterSpacing: 0.4 }}>PER DAY</span>
+          <span style={{ fontSize: 12, fontWeight: 700 }}>{loading ? "…" : available === null ? "—" : showAvailable ? money(available / daysRemainingInCurrentMonth()) : "RM ••••••"}</span>
+          <span style={{ opacity: 0.7 }}>· {daysRemainingInCurrentMonth()} days left</span>
+          <a href="/finance" style={{ marginLeft: "auto", color: "inherit", textDecoration: "none", fontSize: 11 }}>View Finance →</a>
+        </div>
+      </div>
+
+      <div style={{ padding: 22, borderRadius: 16, background: "#fff", border: "1px solid #e5e9e4", color: "#405047" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <div>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>UPCOMING</p>
@@ -162,26 +189,7 @@ export default function DashboardHighlights() {
           );
         })}
       </div>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", borderRadius: 10, background: "#edf2ed", border: "1px solid #dce6dd", color: "#526d61" }}>
-        <a href="/finance" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap", color: "inherit", textDecoration: "none", fontSize: 11 }}>
-          <strong style={{ letterSpacing: 0.4 }}>AVAILABLE</strong>
-          <span style={{ fontSize: 12, fontWeight: 700 }}>{loading ? "…" : available === null ? "—" : showAvailable ? money(available) : "RM ••••••"}</span>
-          <span style={{ opacity: 0.65 }}>·</span>
-          <strong style={{ letterSpacing: 0.4 }}>PER DAY</strong>
-          <span style={{ fontSize: 12, fontWeight: 700 }}>{loading ? "…" : available === null ? "—" : showAvailable ? money(available / daysRemainingInCurrentMonth()) : "RM ••••••"}</span>
-          <span style={{ marginLeft: 2, fontSize: 11 }}>Finance →</span>
-        </a>
-        <button
-          type="button"
-          onClick={() => setShowAvailable((current) => !current)}
-          aria-label={showAvailable ? "Hide available amounts" : "Show available amounts"}
-          title={showAvailable ? "Hide amounts" : "Show amounts"}
-          style={{ flex: "0 0 auto", border: 0, background: "transparent", color: "#526d61", cursor: "pointer", padding: 2, fontSize: 15, lineHeight: 1 }}
-        >
-          {showAvailable ? "👁" : "🙈"}
-        </button>
-      </div>
+      <style jsx>{`@media (max-width: 700px) { section { grid-template-columns: 1fr !important; } }`}</style>
     </section>
   );
 }
