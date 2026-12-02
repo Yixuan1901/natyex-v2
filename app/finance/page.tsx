@@ -1074,12 +1074,12 @@ export default function FinancePage() {
         </div>
         <div style={styles.metricGrid}>{[["Income", overviewIncome], ["Expenses", overviewExpenses], ["Balance", overviewIncome - overviewExpenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
-          <table style={{ ...styles.table, minWidth: 850 }}>
-            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Paid By", "Belongs To", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
-            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
+          <table style={{ ...styles.table, minWidth: 680 }}>
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={7} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
               accountFilteredTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
-                <td style={styles.td}>{item.category}</td><td style={styles.td}>{item.paidBy}</td><td style={styles.td}>{item.belongsTo}</td>
+                <td style={styles.td}>{item.category}</td>
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
                 <td style={styles.td}>{item.remark || "—"}</td>
                 <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
@@ -1096,9 +1096,6 @@ export default function FinancePage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Update the preset amounts and accounts. Select the payment date, then mark each item as paid.</p></div>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
-        </div>
-        <div style={{ marginTop: 15, marginBottom: 14 }}>
-          <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={fixedPaidBy} onChange={(e) => setFixedPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
         </div>
         <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 900 }}>
           <thead><tr><th style={styles.th}>Fixed Expense</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Account</th><th style={styles.th}>Payment Date</th><th style={styles.th}>Payment Status</th><th style={styles.th}>Action</th></tr></thead>
@@ -1617,8 +1614,6 @@ export default function FinancePage() {
               <label style={styles.field}><span style={styles.fieldLabel}>From Account</span><select style={styles.input} value={fromAccount} onChange={(e) => setFromAccount(e.target.value)} required><option value="">Choose source account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label style={styles.field}><span style={styles.fieldLabel}>To Account</span><select style={styles.input} value={toAccount} onChange={(e) => setToAccount(e.target.value)} required><option value="">Choose destination account</option>{accounts.filter((item) => item !== fromAccount).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
             </> : <label style={styles.field}><span style={styles.fieldLabel}>Account</span><select style={styles.input} value={account} onChange={(e) => setAccount(e.target.value)} required><option value="">Choose account</option>{accounts.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>}
-            <label style={styles.field}><span style={styles.fieldLabel}>Paid By</span><select style={styles.input} value={paidBy} onChange={(e) => setPaidBy(e.target.value)}><option>Yi Xuan</option><option>Fer</option></select></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={belongsTo} onChange={(e) => setBelongsTo(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
             <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes" /></label>
           </div>
           {transactionType === "Transfer" && fromAccount && toAccount && fromAccount === toAccount && <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>}
