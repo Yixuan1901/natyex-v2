@@ -944,10 +944,12 @@ export default function HouseholdPage() {
                 aria-labelledby="household-item-form-title"
                 onClick={(event) => event.stopPropagation()}
                 style={{
-                  width: "min(680px, 100%)",
-                  maxHeight: "min(88vh, 820px)",
+                  width: "min(560px, calc(100vw - 32px))",
+                  maxHeight: "calc(100dvh - 32px)",
+                  boxSizing: "border-box",
                   overflowY: "auto",
-                  padding: 24,
+                  overscrollBehavior: "contain",
+                  padding: "clamp(16px, 4vw, 24px)",
                   borderRadius: 18,
                   background: "#fff",
                   boxShadow: "0 20px 60px rgba(0,0,0,0.22)",
@@ -957,7 +959,7 @@ export default function HouseholdPage() {
                     onSubmit={handleSaveItem}
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                       gap: 14,
                     }}
                   >
