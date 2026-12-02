@@ -120,6 +120,11 @@ const localToday = () => {
   return `${year}-${month}-${day}`;
 };
 
+const daysRemainingInCurrentMonth = () => {
+  const current = new Date();
+  return new Date(current.getFullYear(), current.getMonth() + 1, 0).getDate() - current.getDate() + 1;
+};
+
 function defaultFixedPaymentDate(
   fixedItemId: string,
   selectedMonth: string,
@@ -1033,7 +1038,20 @@ export default function FinancePage() {
           <h2 style={styles.heading}>Combined Financial Overview</h2>
           <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
         </div>
-        <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></article>)}</div>
+        <div style={styles.metricGrid}>{overviewItems.map((item, index) => <article key={item.label} style={styles.metricCard}>
+          {index === 0 ? <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={styles.metricLabel}>Available to Spend</div>
+              <div style={styles.metricValue}>{values[index]}</div>
+              <div style={styles.muted}>{item.note}</div>
+            </div>
+            <div style={{ minWidth: 0, borderLeft: "1px solid #e6e7df", paddingLeft: 12 }}>
+              <div style={styles.metricLabel}>Per Day</div>
+              <div style={styles.metricValue}>RM {money(availableToSpend / daysRemainingInCurrentMonth())}</div>
+              <div style={styles.muted}>{daysRemainingInCurrentMonth()} days left</div>
+            </div>
+          </div> : <><div style={styles.metricLabel}>{item.label}</div><div style={styles.metricValue}>{values[index]}</div><div style={styles.muted}>{item.note}</div></>}
+        </article>)}</div>
       </div>
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
