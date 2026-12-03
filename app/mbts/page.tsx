@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createClient } from "../../lib/supabase/client";
 
-type Course = { id: string; course_name: string; provider: string | null; course_code: string | null; start_date: string | null; end_date: string | null; total_fee: number; status: string; remark: string | null };
+type Course = { id: string; course_name: string; course_code: string | null; start_date: string | null; end_date: string | null; total_fee: number; status: string; remark: string | null };
 type Payment = { id: string; course_id: string; payment_date: string; amount: number; account: string; paid_by: string; remark: string | null };
 type Session = { id: string; course_id: string; class_title: string; class_date: string; start_time: string | null; end_time: string | null; location: string | null; remark: string | null; calendar_event_id: string | null };
 type Assignment = { id: string; course_id: string; title: string; description: string | null; deadline: string; deadline_time: string | null; status: string; calendar_event_id: string | null };
@@ -31,7 +31,6 @@ export default function MBTSPage() {
   const [notice, setNotice] = useState("");
 
   const [courseName, setCourseName] = useState("");
-  const [provider, setProvider] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -85,7 +84,7 @@ export default function MBTSPage() {
   useEffect(() => { void loadData(); }, [loadData]);
 
   function resetForm() {
-    setEditingId(null); setCourseName(""); setProvider(""); setCourseCode(""); setStartDate(""); setEndDate(""); setTotalFee(""); setCourseStatus("In Progress"); setCourseRemark("");
+    setEditingId(null); setCourseName(""); setCourseCode(""); setStartDate(""); setEndDate(""); setTotalFee(""); setCourseStatus("In Progress"); setCourseRemark("");
     setCourseId(courses[0]?.id || ""); setPaymentDate(today()); setPaymentAmount(""); setPaymentAccount(""); setPaidBy("Fer"); setPaymentRemark("");
     setClassTitle("Class"); setClassDate(today()); setClassStart(""); setClassEnd(""); setClassLocation(""); setClassRemark("");
     setAssignmentTitle(""); setAssignmentDescription(""); setDeadline(today()); setDeadlineTime(""); setAssignmentStatus("Pending");
@@ -94,7 +93,7 @@ export default function MBTSPage() {
   function openNew(kind: ModalKind) { resetForm(); setModal(kind); }
   function openEdit(kind: ModalKind, item: Course | Payment | Session | Assignment) {
     resetForm(); setEditingId(item.id); setModal(kind);
-    if (kind === "course") { const x = item as Course; setCourseName(x.course_name); setProvider(x.provider || ""); setCourseCode(x.course_code || ""); setStartDate(x.start_date || ""); setEndDate(x.end_date || ""); setTotalFee(String(x.total_fee || "")); setCourseStatus(x.status); setCourseRemark(x.remark || ""); }
+    if (kind === "course") { const x = item as Course; setCourseName(x.course_name); setCourseCode(x.course_code || ""); setStartDate(x.start_date || ""); setEndDate(x.end_date || ""); setTotalFee(String(x.total_fee || "")); setCourseStatus(x.status); setCourseRemark(x.remark || ""); }
     if (kind === "payment") { const x = item as Payment; setCourseId(x.course_id); setPaymentDate(x.payment_date); setPaymentAmount(String(x.amount)); setPaymentAccount(x.account); setPaidBy(x.paid_by); setPaymentRemark(x.remark || ""); }
     if (kind === "class") { const x = item as Session; setCourseId(x.course_id); setClassTitle(x.class_title); setClassDate(x.class_date); setClassStart(x.start_time || ""); setClassEnd(x.end_time || ""); setClassLocation(x.location || ""); setClassRemark(x.remark || ""); }
     if (kind === "assignment") { const x = item as Assignment; setCourseId(x.course_id); setAssignmentTitle(x.title); setAssignmentDescription(x.description || ""); setDeadline(x.deadline); setDeadlineTime(x.deadline_time || ""); setAssignmentStatus(x.status); }
@@ -129,7 +128,7 @@ export default function MBTSPage() {
     setSaving(true); setError(""); setNotice("");
     try {
       if (modal === "course") {
-        const payload = { household_id: householdId, course_name: courseName.trim(), provider: provider.trim() || null, course_code: courseCode.trim() || null, start_date: startDate || null, end_date: endDate || null, total_fee: Number(totalFee || 0), status: courseStatus, remark: courseRemark.trim() || null, created_by: userId };
+        const payload = { household_id: householdId, course_name: courseName.trim(), course_code: courseCode.trim() || null, start_date: startDate || null, end_date: endDate || null, total_fee: Number(totalFee || 0), status: courseStatus, remark: courseRemark.trim() || null, created_by: userId };
         const result = editingId ? await supabase.from("mbts_courses").update(payload).eq("id", editingId).eq("household_id", householdId) : await supabase.from("mbts_courses").insert(payload);
         if (result.error) throw result.error;
       }
