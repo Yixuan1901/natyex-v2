@@ -14,20 +14,22 @@ create table if not exists public.mbts_courses (
   remark text,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (household_id, id)
 );
 
 create table if not exists public.mbts_payments (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null,
-  course_id uuid not null references public.mbts_courses(id) on delete cascade,
+  course_id uuid not null,
   payment_date date not null default current_date,
   amount numeric(12,2) not null check (amount > 0),
   account text not null,
   paid_by text not null default 'Fer' check (paid_by in ('Fer','Yi Xuan','NATYEX')),
   remark text,
   created_by uuid references auth.users(id) on delete set null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint mbts_payments_course_household_fk foreign key (household_id, course_id) references public.mbts_courses(household_id, id) on delete cascade
 );
 
 create table if not exists public.mbts_class_sessions (
@@ -43,7 +45,8 @@ create table if not exists public.mbts_class_sessions (
   calendar_event_id uuid references public.calendar_events(id) on delete set null,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint mbts_sessions_course_household_fk foreign key (household_id, course_id) references public.mbts_courses(household_id, id) on delete cascade
 );
 
 create table if not exists public.mbts_assignments (
@@ -58,7 +61,8 @@ create table if not exists public.mbts_assignments (
   calendar_event_id uuid references public.calendar_events(id) on delete set null,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint mbts_assignments_course_household_fk foreign key (household_id, course_id) references public.mbts_courses(household_id, id) on delete cascade
 );
 
 create index if not exists mbts_courses_household_idx on public.mbts_courses(household_id);
@@ -100,3 +104,25 @@ grant select, insert, update, delete on public.mbts_courses to authenticated;
 grant select, insert, update, delete on public.mbts_payments to authenticated;
 grant select, insert, update, delete on public.mbts_class_sessions to authenticated;
 grant select, insert, update, delete on public.mbts_assignments to authenticated;
+
+create or replace function public.mbts_set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists mbts_courses_updated_at on public.mbts_courses;
+create trigger mbts_courses_updated_at before update on public.mbts_courses
+for each row execute function public.mbts_set_updated_at();
+
+drop trigger if exists mbts_sessions_updated_at on public.mbts_class_sessions;
+create trigger mbts_sessions_updated_at before update on public.mbts_class_sessions
+for each row execute function public.mbts_set_updated_at();
+
+drop trigger if exists mbts_assignments_updated_at on public.mbts_assignments;
+create trigger mbts_assignments_updated_at before update on public.mbts_assignments
+for each row execute function public.mbts_set_updated_at();
