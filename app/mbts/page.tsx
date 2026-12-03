@@ -9,7 +9,6 @@ type Session = { id: string; course_id: string; class_title: string; class_date:
 type Assignment = { id: string; course_id: string; title: string; description: string | null; deadline: string; deadline_time: string | null; status: string; calendar_event_id: string | null };
 
 type ModalKind = "course" | "payment" | "class" | "assignment" | null;
-const HOUSEHOLD_ID = "f78251f9-0f56-4b91-8477-cab4ea0d2862";
 const FER_MEMBER_ID = "d012b3db-15c7-4719-a65e-7a349be031aa";
 const ACCOUNTS = ["PBB (Fer)", "CIMB (Fer)", "PBB (YX)", "HLB (YX)", "Maybank (YX)", "RHB (YX)", "HLB (Dad)", "TNG Wallet (Fer)", "TNG Wallet (YX)", "BigPay", "Versa", "Cash"];
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); };
@@ -101,10 +100,10 @@ export default function MBTSPage() {
     if (kind === "assignment") { const x = item as Assignment; setCourseId(x.course_id); setAssignmentTitle(x.title); setAssignmentDescription(x.description || ""); setDeadline(x.deadline); setDeadlineTime(x.deadline_time || ""); setAssignmentStatus(x.status); }
   }
 
-  async function syncCalendarEvent(kind: "Class" | "Assignment", title: string, description: string, date: string, time: string, existingId?: string | null) {
+  async function syncCalendarEvent(title: string, description: string, date: string, time: string, endTime: string, existingId?: string | null) {
     const row = {
       household_id: householdId, title, description: description || null,
-      event_type: "Personal", start_date: date, end_date: null, start_time: time || null, end_time: null,
+      event_type: "Personal", start_date: date, end_date: null, start_time: time || null, end_time: endTime || null,
       is_all_day: !time, calendar_owner: "fer", event_scope: "personal", belongs_to: FER_MEMBER_ID,
       recurrence_series_id: null, recurrence_frequency: null, recurrence_interval: 1,
       recurrence_end_date: null, recurrence_instance_date: null, status: "active", created_by: userId,
@@ -141,14 +140,14 @@ export default function MBTSPage() {
       }
       if (modal === "class") {
         const old = editingId ? classes.find((x) => x.id === editingId) : undefined;
-        const calendarId = await syncCalendarEvent("Class", classTitle.trim(), [courses.find((x) => x.id === courseId)?.course_name, classLocation, classRemark].filter(Boolean).join(" · "), classDate, classStart, old?.calendar_event_id);
+        const calendarId = await syncCalendarEvent(classTitle.trim(), [courses.find((x) => x.id === courseId)?.course_name, classLocation, classRemark].filter(Boolean).join(" · "), classDate, classStart, classEnd, old?.calendar_event_id);
         const payload = { household_id: householdId, course_id: courseId, class_title: classTitle.trim(), class_date: classDate, start_time: classStart || null, end_time: classEnd || null, location: classLocation.trim() || null, remark: classRemark.trim() || null, calendar_event_id: calendarId, created_by: userId };
         const result = editingId ? await supabase.from("mbts_class_sessions").update(payload).eq("id", editingId).eq("household_id", householdId) : await supabase.from("mbts_class_sessions").insert(payload);
         if (result.error) throw result.error;
       }
       if (modal === "assignment") {
         const old = editingId ? assignments.find((x) => x.id === editingId) : undefined;
-        const calendarId = assignmentStatus === "Completed" ? (await cancelCalendarEvent(old?.calendar_event_id), null) : await syncCalendarEvent("Assignment", "Assignment: " + assignmentTitle.trim(), [courses.find((x) => x.id === courseId)?.course_name, assignmentDescription].filter(Boolean).join(" · "), deadline, deadlineTime, old?.calendar_event_id);
+        const calendarId = assignmentStatus === "Completed" ? (await cancelCalendarEvent(old?.calendar_event_id), null) : await syncCalendarEvent("Assignment: " + assignmentTitle.trim(), [courses.find((x) => x.id === courseId)?.course_name, assignmentDescription].filter(Boolean).join(" · "), deadline, deadlineTime, "", old?.calendar_event_id);
         const payload = { household_id: householdId, course_id: courseId, title: assignmentTitle.trim(), description: assignmentDescription.trim() || null, deadline, deadline_time: deadlineTime || null, status: assignmentStatus, calendar_event_id: calendarId, created_by: userId };
         const result = editingId ? await supabase.from("mbts_assignments").update(payload).eq("id", editingId).eq("household_id", householdId) : await supabase.from("mbts_assignments").insert(payload);
         if (result.error) throw result.error;
@@ -162,7 +161,7 @@ export default function MBTSPage() {
     if (!confirm("Delete this record?")) return;
     setError(""); setNotice("");
     try {
-      if (kind === "course") { const { error: e } = await supabase.from("mbts_courses").delete().eq("id", id).eq("household_id", householdId); if (e) throw e; }
+      if (kind === "course") { const linkedClasses = classes.filter((x) => x.course_id === id); const linkedAssignments = assignments.filter((x) => x.course_id === id); for (const item of linkedClasses) await cancelCalendarEvent(item.calendar_event_id); for (const item of linkedAssignments) await cancelCalendarEvent(item.calendar_event_id); const { error: e } = await supabase.from("mbts_courses").delete().eq("id", id).eq("household_id", householdId); if (e) throw e; }
       if (kind === "payment") { const { error: e } = await supabase.from("mbts_payments").delete().eq("id", id).eq("household_id", householdId); if (e) throw e; }
       if (kind === "class") { const x = classes.find((v) => v.id === id); await cancelCalendarEvent(x?.calendar_event_id || null); const { error: e } = await supabase.from("mbts_class_sessions").delete().eq("id", id).eq("household_id", householdId); if (e) throw e; }
       if (kind === "assignment") { const x = assignments.find((v) => v.id === id); await cancelCalendarEvent(x?.calendar_event_id || null); const { error: e } = await supabase.from("mbts_assignments").delete().eq("id", id).eq("household_id", householdId); if (e) throw e; }
