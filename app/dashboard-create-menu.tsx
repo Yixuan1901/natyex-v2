@@ -4,6 +4,7 @@ import { useState } from "react";
 
 const createOptions = [
   { name: "Finance", description: "Add income, expense or transfer", icon: "💰", href: "/finance?create=1&type=Expense" },
+  { name: "MBTS", description: "Add a course, payment, class or assignment", icon: "📚", href: "/mbts" },
   { name: "Calendar", description: "Add an event or appointment", icon: "🗓️", href: "/calendar?create=1" },
   { name: "Household", description: "Add a household inventory item", icon: "🏠", href: "/household?create=1" },
   { name: "Shopping", description: "Add a shopping item", icon: "🛒", href: "/shopping?create=1" },
@@ -159,9 +160,6 @@ export default function DashboardCreateMenu() {
                     <span style={{ marginLeft: "auto", color: "#91a49a", fontSize: 18 }}>›</span>
                   </button>
                 ))}
-                <p style={{ gridColumn: "1 / -1", margin: "2px 3px 0", color: "#8a938d", fontSize: 11 }}>
-                  MBTS quick create will be added when its page is available.
-                </p>
               </div>
             )}
           </section>
