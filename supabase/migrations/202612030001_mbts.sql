@@ -35,7 +35,7 @@ create table if not exists public.mbts_payments (
 create table if not exists public.mbts_class_sessions (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null,
-  course_id uuid not null references public.mbts_courses(id) on delete cascade,
+  course_id uuid not null,
   class_title text not null default 'Class',
   class_date date not null,
   start_time time,
@@ -52,7 +52,7 @@ create table if not exists public.mbts_class_sessions (
 create table if not exists public.mbts_assignments (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null,
-  course_id uuid not null references public.mbts_courses(id) on delete cascade,
+  course_id uuid not null,
   title text not null,
   description text,
   deadline date not null,
