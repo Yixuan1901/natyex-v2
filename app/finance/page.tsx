@@ -15,7 +15,7 @@ type Receivable = { id: number; person: string; date: string; amount: number; re
 type Transaction = {
   id: number; date: string; type: TransactionType; amount: number; category: string;
   paidBy: string; belongsTo: FinanceView; account: string; fromAccount?: string;
-  toAccount?: string; remark: string; fixedItemId?: string;
+  toAccount?: string; remark: string; fixedItemId?: string; mbtsPaymentId?: string;
 };
 type FixedExpense = { id: string; name: string; category: string; amount: string; account: string };
 type BudgetEntry = { id: number; month: string; category: string; amount: number };
@@ -83,7 +83,7 @@ const accounts = [
 ];
 const bankAccounts = accounts.filter((name) => !["TNG Wallet (Fer)", "TNG Wallet (YX)", "BigPay", "Versa", "Cash"].includes(name));
 const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
-const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Offering", "To Claim", "Others"];
+const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Education", "Offering", "To Claim", "Others"];
 
 const defaultFixedExpenses: FixedExpense[] = [
   { id: "house-loan", name: "House Loan", category: "Others", amount: "", account: "" },
@@ -324,6 +324,7 @@ export default function FinancePage() {
   useEffect(() => {
     let cancelled = false;
     async function loadFinance() {
+    let mbtsLinkedTransactions: Transaction[] = [];
     try {
       try {
       const supabase = createClient();
@@ -342,6 +343,25 @@ export default function FinancePage() {
       if (membershipError) throw membershipError;
       if (!membership?.household_id) throw new Error("No active household found for your account.");
       const householdId = membership.household_id as string;
+      // MBTS payments are the source of truth; surface them as read-only Finance expenses.
+      const { data: mbtsRows, error: mbtsRowsError } = await supabase
+        .from("mbts_payments")
+        .select("id, payment_date, amount, account, paid_by, remark, course:mbts_courses(course_name)")
+        .eq("household_id", householdId);
+      if (!mbtsRowsError && mbtsRows) {
+        mbtsLinkedTransactions = mbtsRows.map((row: any) => {
+          const course = Array.isArray(row.course) ? row.course[0] : row.course;
+          const courseName = course?.course_name || "Course";
+          const shortId = Number.parseInt(String(row.id).replace(/-/g, "").slice(0, 8), 16) || 1;
+          const owner = row.paid_by === "Yi Xuan" || row.paid_by === "Fer" ? row.paid_by : "NATYEX";
+          return {
+            id: -shortId, date: row.payment_date, type: "Expense", amount: Number(row.amount),
+            category: "Education", paidBy: row.paid_by || "Fer", belongsTo: owner,
+            account: row.account, remark: `MBTS · ${courseName}${row.remark ? " · " + row.remark : ""}`,
+            mbtsPaymentId: row.id,
+          } as Transaction;
+        });
+      }
       const { data: workspace, error: workspaceError } = await supabase
         .from("finance_workspace_data")
         .select("data")
@@ -384,10 +404,13 @@ export default function FinancePage() {
 
       if (savedTransactions) {
         const fixedExpenseCategories = new Map(defaultFixedExpenses.map((item) => [item.id, item.category]));
-        setTransactions((JSON.parse(savedTransactions) as Transaction[]).map((item) => {
+        const localTransactions = (JSON.parse(savedTransactions) as Transaction[]).filter((item) => !item.mbtsPaymentId).map((item) => {
           const fixedCategory = item.fixedItemId ? fixedExpenseCategories.get(item.fixedItemId) : undefined;
           return fixedCategory ? { ...item, category: fixedCategory } : item;
-        }));
+        });
+        setTransactions([...localTransactions, ...mbtsLinkedTransactions]);
+      } else if (mbtsLinkedTransactions.length) {
+        setTransactions(mbtsLinkedTransactions);
       }
       if (savedFixedExpenses) {
         const parsed = (JSON.parse(savedFixedExpenses) as FixedExpense[]).map((saved) =>
@@ -464,7 +487,7 @@ export default function FinancePage() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE.transactions, JSON.stringify(transactions));
+      localStorage.setItem(STORAGE.transactions, JSON.stringify(transactions.filter((item) => !item.mbtsPaymentId)));
       localStorage.setItem(STORAGE.fixedExpenses, JSON.stringify(fixedExpenses));
       localStorage.setItem(STORAGE.budgets, JSON.stringify(budgets));
       localStorage.setItem(STORAGE.balances, JSON.stringify(balances));
@@ -1104,8 +1127,8 @@ export default function FinancePage() {
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
                 <td style={styles.td}>{item.remark || "—"}</td>
                 <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
-                  <button type="button" onClick={() => editTransaction(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button>
-                  <button type="button" onClick={() => deleteTransaction(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button>
+                  {item.mbtsPaymentId ? <span style={{ color: "#8a938d", fontSize: 11 }}>Managed in MBTS</span> : <><button type="button" onClick={() => editTransaction(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button>
+                  <button type="button" onClick={() => deleteTransaction(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></>}
                 </div></td>
               </tr>)}
             </tbody>
