@@ -1306,6 +1306,62 @@ export default function CalendarPage() {
         </div>
       </section>
 
+      <section className="calendar-mobile-week">
+        <div className="calendar-mobile-week-header">
+          <div>
+            <h2>{formatMonth(currentDate)}</h2>
+            <p>{formatFullDate(getWeekDays(currentDate)[0])} – {formatFullDate(getWeekDays(currentDate)[6])}</p>
+          </div>
+          <div className="calendar-mobile-navigation">
+            <button type="button" onClick={() => setCurrentDate(new Date())}>Today</button>
+            <button type="button" aria-label="Previous week" onClick={() => setCurrentDate((date) => addDays(date, -7))}>←</button>
+            <button type="button" aria-label="Next week" onClick={() => setCurrentDate((date) => addDays(date, 7))}>→</button>
+          </div>
+        </div>
+
+        <div className="calendar-mobile-days">
+          {getWeekDays(currentDate).map((day) => {
+            const dayEvents = eventsForDay(day);
+            const isToday = dateKey(day) === dateKey(new Date());
+
+            return (
+              <div className={`calendar-mobile-day ${isToday ? "is-today" : ""}`} key={dateKey(day)}>
+                <div className="calendar-mobile-date">
+                  <span>{day.toLocaleDateString("en-MY", { weekday: "short" })}</span>
+                  <strong>{day.getDate()}</strong>
+                </div>
+                <div className="calendar-mobile-day-events">
+                  {dayEvents.length === 0 ? (
+                    <span className="calendar-mobile-empty">No events</span>
+                  ) : (
+                    dayEvents.map((event) => (
+                      <article
+                        className="calendar-mobile-event"
+                        key={event.id}
+                        style={{ borderLeftColor: event.color, backgroundColor: `${event.color}20` }}
+                      >
+                        <div className="calendar-mobile-event-main">
+                          <strong>{event.title}</strong>
+                          <span>{[event.time, event.owner].filter(Boolean).join(" · ")}</span>
+                          {event.description && <p>{event.description}</p>}
+                        </div>
+                        <div className="calendar-mobile-event-actions">
+                          <button type="button" onClick={() => startEditing(event)} aria-label={`Edit ${event.title}`} title="Edit">Edit</button>
+                          {event.isPublicHoliday && (
+                            <button type="button" onClick={() => resetHoliday(event)} aria-label={`Reset ${event.title}`} title="Reset">Reset</button>
+                          )}
+                          <button type="button" onClick={() => deleteEvent(event)} aria-label={`Delete ${event.title}`} title="Delete">Delete</button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="calendar-board">
         <div className="calendar-board-header">
           <div>
