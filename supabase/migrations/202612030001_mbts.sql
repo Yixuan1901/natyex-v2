@@ -5,7 +5,6 @@ create table if not exists public.mbts_courses (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null,
   course_name text not null,
-  provider text,
   course_code text,
   start_date date,
   end_date date,
