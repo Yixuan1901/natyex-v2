@@ -115,6 +115,46 @@ const sectionDetails = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
+function evaluateCalculatorExpression(expression: string): number | null {
+  const normalized = expression.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/\s/g, "");
+  if (!normalized) return null;
+  const tokens = normalized.match(/(?:\d+\.?\d*|\.\d+)|[+\-*/]/g);
+  if (!tokens || tokens.join("") !== normalized) return null;
+  let index = 0;
+  const parseNumber = (): number | null => {
+    let sign = 1;
+    if (tokens[index] === "+" || tokens[index] === "-") {
+      if (tokens[index] === "-") sign = -1;
+      index += 1;
+    }
+    const token = tokens[index];
+    if (!token || !/^(?:\d+\.?\d*|\.\d+)$/.test(token)) return null;
+    index += 1;
+    const value = Number(token) * sign;
+    return Number.isFinite(value) ? value : null;
+  };
+  const parseTerm = (): number | null => {
+    let value = parseNumber();
+    if (value === null) return null;
+    while (tokens[index] === "*" || tokens[index] === "/") {
+      const operator = tokens[index++];
+      const next = parseNumber();
+      if (next === null || (operator === "/" && next === 0)) return null;
+      value = operator === "*" ? value * next : value / next;
+    }
+    return value;
+  };
+  let value = parseTerm();
+  if (value === null) return null;
+  while (tokens[index] === "+" || tokens[index] === "-") {
+    const operator = tokens[index++];
+    const next = parseTerm();
+    if (next === null) return null;
+    value = operator === "+" ? value + next : value - next;
+  }
+  return index === tokens.length && Number.isFinite(value) ? value : null;
+}
+
 const localToday = () => {
   const current = new Date();
   const year = current.getFullYear();
@@ -247,11 +287,13 @@ export default function FinancePage() {
   const [transactionAccountFilter, setTransactionAccountFilter] = useState("All Accounts");
   const [accountBalancesOpen, setAccountBalancesOpen] = useState(true);
 
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
+  const [isFormOpen, setIsFormOpen] = useState(false);  const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
   const [editingTransactionId, setEditingTransactionId] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [calculatorExpression, setCalculatorExpression] = useState("0");
+  const calculatorPreview = evaluateCalculatorExpression(calculatorExpression);
   const [category, setCategory] = useState("");
   const [paidBy, setPaidBy] = useState("Yi Xuan");
   const [belongsTo, setBelongsTo] = useState<FinanceView>("NATYEX");
@@ -497,8 +539,7 @@ export default function FinancePage() {
       localStorage.setItem(STORAGE.balances, JSON.stringify(balances));
       localStorage.setItem(STORAGE.savings, JSON.stringify(savings));
       localStorage.setItem(STORAGE.goals, JSON.stringify(goals));
-      localStorage.setItem(STORAGE.fixedDeposits, JSON.stringify(fixedDeposits));
-      localStorage.setItem(STORAGE.epf, JSON.stringify(epfRecords));
+      localStorage.setItem(STORAGE.fixedDeposits, JSON.stringify(fixedDeposits));      localStorage.setItem(STORAGE.epf, JSON.stringify(epfRecords));
       localStorage.setItem(STORAGE.epfOpeningBalances, JSON.stringify(epfOpeningBalances));
       localStorage.setItem(STORAGE.homeLoan, JSON.stringify(homeLoan));
       localStorage.setItem(STORAGE.repayments, JSON.stringify(repayments));
@@ -748,7 +789,6 @@ export default function FinancePage() {
     setBudgets((current) => current.filter((item) => item.id !== id));
     if (editingBudgetId === id) cancelBudgetEdit();
   }
-
   function saveBalance(name: string) {
     const value = Number(balanceInput);
     if (!Number.isFinite(value) || value < 0) { alert("Please enter a valid balance."); return; }
@@ -997,8 +1037,7 @@ export default function FinancePage() {
     if (!entry.name || !Number.isFinite(entry.value) || entry.value < 0) return;
     setManualPositions((current) => editingPositionId === null ? [entry, ...current] : current.map((item) => item.id === editingPositionId ? entry : item));
     resetPositionForm(); setEditModal(null);
-  }
-  function editPosition(item: ManualPosition) { setEditingPositionId(item.id); setPositionType(item.type); setPositionName(item.name); setPositionCategory(item.category); setPositionValue(String(item.value)); setPositionOwner(item.owner); setPositionRemark(item.remark); setEditModal("asset"); }
+  }  function editPosition(item: ManualPosition) { setEditingPositionId(item.id); setPositionType(item.type); setPositionName(item.name); setPositionCategory(item.category); setPositionValue(String(item.value)); setPositionOwner(item.owner); setPositionRemark(item.remark); setEditModal("asset"); }
   function deletePosition(id: number) { if (window.confirm("Delete this record?")) setManualPositions((current) => current.filter((item) => item.id !== id)); }
 
   function closeEditModal() {
@@ -1247,8 +1286,7 @@ export default function FinancePage() {
       </div>}
       {activeBudgetTab === "Monthly Expenses" && <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}><div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Actual expenses grouped by category.</p></div><label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label></div>
-        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> :
-          <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
+        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> :          <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
             {expenseBreakdown.map((item) => <tr key={item.name}><td style={styles.td}>{item.name}</td><td style={styles.td}>{money(item.total)}</td><td style={styles.td}>{totals.expenses > 0 ? `${(item.total / totals.expenses * 100).toFixed(1)}%` : "—"}</td></tr>)}
             <tr><td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td><td style={{ ...styles.td, fontWeight: 700 }}>RM {money(totals.expenses)}</td><td style={{ ...styles.td, fontWeight: 700 }}>100%</td></tr>
           </tbody></table></div>}
@@ -1497,8 +1535,7 @@ export default function FinancePage() {
 
     return <>
       <div style={styles.panel}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
-          <div><h3 style={{ fontSize: 16, margin: "0 0 5px" }}>Home Loan Tracking</h3><p style={{ ...styles.muted, margin: 0 }}>Track your mortgage details, repayment history and current outstanding balance.</p></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>          <div><h3 style={{ fontSize: 16, margin: "0 0 5px" }}>Home Loan Tracking</h3><p style={{ ...styles.muted, margin: 0 }}>Track your mortgage details, repayment history and current outstanding balance.</p></div>
           <button type="button" style={styles.submit} onClick={editLoan}>{homeLoan.bank ? "Edit Loan Details" : "Set Up Home Loan"}</button>
         </div>
 
@@ -1660,7 +1697,7 @@ export default function FinancePage() {
         <form onSubmit={saveTransaction}>
           <div style={styles.formGrid}>
             <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount (RM)</span><div style={{ display: "flex", gap: 8, alignItems: "center" }}><input style={{ ...styles.input, flex: 1, minWidth: 0 }} type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required />{transactionType === "Expense" && <button type="button" aria-label="Open calculator" title="Calculator" onClick={() => { setCalculatorExpression(amount && Number.isFinite(Number(amount)) ? amount : "0"); setCalculatorOpen(true); }} style={{ flex: "0 0 46px", width: 46, height: 42, border: "1px solid #e6e7df", borderRadius: 9, background: "#f7f8f5", color: "#526d61", fontSize: 20, cursor: "pointer", display: "grid", placeItems: "center" }}>⌗</button>}</div></label>
             {transactionType === "Expense" && <label style={styles.field}><span style={styles.fieldLabel}>Expense Category</span><select style={styles.input} value={category} onChange={(e) => setCategory(e.target.value)} required><option value="">Choose category</option>{expenseCategories.map((item) => <option key={item} value={item}>{item}</option>)}{editingTransactionId !== null && category && !expenseCategories.includes(category) && <option value={category}>{category}</option>}</select></label>}
             {transactionType === "Income" && <label style={styles.field}><span style={styles.fieldLabel}>Income Category</span><input style={styles.input} list="finance-income-categories" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Salary or Reimbursement" /><datalist id="finance-income-categories"><option value="Salary" /><option value="Reimbursement" /><option value="Other Income" /></datalist></label>}
             {transactionType === "Transfer" ? <>
@@ -1672,6 +1709,44 @@ export default function FinancePage() {
           {transactionType === "Transfer" && fromAccount && toAccount && fromAccount === toAccount && <p style={{ color: "#a56c62", fontSize: 12 }}>From Account and To Account must be different.</p>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 22 }}><button type="submit" style={styles.submit}>{editingTransactionId !== null ? "Save Changes" : "Save Transaction"}</button><button type="button" style={styles.cancel} onClick={closeTransactionForm}>Cancel</button></div>
         </form>
+      </div>
+    </div>}
+
+    {calculatorOpen && <div onMouseDown={(event) => { if (event.target === event.currentTarget) setCalculatorOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(35, 47, 42, 0.48)", display: "flex", alignItems: "flex-end", justifyContent: "center", padding: 12, paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+      <div role="dialog" aria-modal="true" aria-label="Expense calculator" style={{ width: "min(420px, 100%)", maxHeight: "82vh", overflowY: "auto", background: "#fff", border: "1px solid #e6e7df", borderRadius: 20, padding: 18, boxShadow: "0 18px 60px rgba(35, 47, 42, 0.24)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <div><h3 style={{ fontSize: 16, margin: 0, color: "#34433e" }}>Calculator</h3><p style={{ ...styles.muted, margin: "4px 0 0" }}>Add up your food court purchases</p></div>
+          <button type="button" aria-label="Close calculator" onClick={() => setCalculatorOpen(false)} style={{ border: "1px solid #e6e7df", background: "#fff", color: "#68776f", borderRadius: 9, width: 38, height: 38, fontSize: 21, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ background: "#f7f8f5", borderRadius: 12, padding: "14px 16px", marginBottom: 14, textAlign: "right", minHeight: 76, display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden" }}>
+          <div style={{ color: "#78847e", fontSize: 13, overflowWrap: "anywhere" }}>{calculatorExpression || "0"}</div>
+          <div style={{ color: "#34433e", fontSize: 27, lineHeight: 1.25, fontWeight: 700, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>RM {calculatorPreview === null ? "—" : calculatorPreview.toFixed(2)}</div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 9 }}>
+          {(["7", "8", "9", "⌫", "4", "5", "6", "C", "1", "2", "3", "×", "0", ".", "−", "÷", "+", "="] as string[]).map((key) => <button key={key} type="button" onClick={() => {
+            if (key === "C") { setCalculatorExpression("0"); return; }
+            if (key === "⌫") { setCalculatorExpression((current) => current.length <= 1 ? "0" : current.slice(0, -1)); return; }
+            if (key === "=") {
+              if (calculatorPreview !== null) setCalculatorExpression(String(Number(calculatorPreview.toFixed(2))));
+              return;
+            }
+            if (["+", "−", "×", "÷"].includes(key)) {
+              setCalculatorExpression((current) => current === "0" && key !== "−" ? current : /[+−×÷]$/.test(current) ? current.slice(0, -1) + key : current + key);
+              return;
+            }
+            setCalculatorExpression((current) => {
+              const lastNumber = current.split(/[+−×÷]/).pop() ?? "";
+              if (key === "." && lastNumber.includes(".")) return current;
+              if (current === "0" && key !== ".") return key;
+              if (/[+−×÷]$/.test(current)) return current + (key === "." ? "0." : key);
+              return current + key;
+            });
+          }} style={{ minHeight: 54, border: "1px solid #e6e7df", borderRadius: 12, background: ["+", "−", "×", "÷"].includes(key) ? "#edf2ed" : key === "=" ? "#718b83" : "#fff", color: key === "=" ? "#fff" : "#34433e", fontSize: 19, fontWeight: 600, cursor: "pointer", touchAction: "manipulation" }}>{key}</button>)}
+        </div>
+        <div style={{ display: "flex", gap: 9, marginTop: 14 }}>
+          <button type="button" onClick={() => setCalculatorExpression("0")} style={{ ...styles.cancel, flex: 1, minHeight: 48 }}>Clear</button>
+          <button type="button" disabled={calculatorPreview === null || calculatorPreview <= 0} onClick={() => { if (calculatorPreview !== null && calculatorPreview > 0) { setAmount(calculatorPreview.toFixed(2)); setCalculatorOpen(false); } }} style={{ ...styles.submit, flex: 2, minHeight: 48, opacity: calculatorPreview === null || calculatorPreview <= 0 ? 0.5 : 1 }}>Use Amount</button>
+        </div>
       </div>
     </div>}
 
