@@ -29,6 +29,8 @@ export default function MBTSPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [courseStatusFilter, setCourseStatusFilter] = useState("All");
+  const [courseSort, setCourseSort] = useState("name-asc");
 
   const [courseName, setCourseName] = useState("");
   const [courseCode, setCourseCode] = useState("");
@@ -169,6 +171,15 @@ export default function MBTSPage() {
   }
 
   const courseNameFor = (id: string) => courses.find((x) => x.id === id)?.course_name || "Course";
+  const statusOrder: Record<string, number> = { Upcoming: 0, "In Progress": 1, "On Hold": 2, Completed: 3 };
+  const visibleCourses = courses
+    .filter((x) => courseStatusFilter === "All" || x.status === courseStatusFilter)
+    .sort((a, b) => {
+      if (courseSort === "name-asc") return a.course_name.localeCompare(b.course_name, undefined, { sensitivity: "base" });
+      if (courseSort === "name-desc") return b.course_name.localeCompare(a.course_name, undefined, { sensitivity: "base" });
+      if (courseSort === "status-desc") return (statusOrder[b.status] ?? 99) - (statusOrder[a.status] ?? 99) || a.course_name.localeCompare(b.course_name, undefined, { sensitivity: "base" });
+      return (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99) || a.course_name.localeCompare(b.course_name, undefined, { sensitivity: "base" });
+    });
   const totalPaid = payments.reduce((s, x) => s + Number(x.amount || 0), 0);
   const totalFees = courses.reduce((s, x) => s + Number(x.total_fee || 0), 0);
   const outstanding = Math.max(0, totalFees - totalPaid);
@@ -211,7 +222,11 @@ export default function MBTSPage() {
       <nav style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:10,marginBottom:5}}>{["Courses","Payments","Classes","Assignments"].map(x=><button key={x} onClick={()=>setTab(x)} style={{...buttonStyle,whiteSpace:"nowrap",background:tab===x?"#897b6b":"#fff",color:tab===x?"#fff":"#776b60",borderColor:tab===x?"#897b6b":"#ded8cf"}}>{x}</button>)}</nav>
       <section style={panel}>
         {loading?<p style={muted}>Loading MBTS records…</p>:<>
-          {tab==="Courses"&&table(["Course","Dates","Total Fee","Paid","Balance","Status","Actions"],courses.length?courses.map(x=><tr key={x.id}><td style={cell}><strong>{x.course_name}</strong>{x.course_code&&<div style={muted}>{x.course_code}</div>}</td><td style={cell}>{x.start_date||"—"}{x.end_date?" → "+x.end_date:""}</td><td style={cell}>RM {money(Number(x.total_fee))}</td><td style={cell}>RM {money(payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0))}</td><td style={cell}>RM {money(Math.max(0,Number(x.total_fee)-payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0)))}</td><td style={cell}>{x.status}</td><td style={cell}>{action("course",x)}</td></tr>):<tr><td colSpan={7} style={{...cell,textAlign:"center",padding:35}}>No courses yet. Add your first course to get started.</td></tr>)}
+          {tab==="Courses"&&<><div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"end",marginTop:10}}>
+            <label style={{...field,minWidth:170}}>Filter by status<select style={input} value={courseStatusFilter} onChange={e=>setCourseStatusFilter(e.target.value)}><option value="All">All statuses</option>{["Upcoming","In Progress","On Hold","Completed"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+            <label style={{...field,minWidth:190}}>Sort courses by<select style={input} value={courseSort} onChange={e=>setCourseSort(e.target.value)}><option value="name-asc">Name (A–Z)</option><option value="name-desc">Name (Z–A)</option><option value="status-asc">Status (Upcoming first)</option><option value="status-desc">Status (Completed first)</option></select></label>
+            <span style={{...muted,paddingBottom:10}}>{visibleCourses.length} of {courses.length} courses</span>
+          </div>{table(["Course","Dates","Total Fee","Paid","Balance","Status","Actions"],visibleCourses.length?visibleCourses.map(x=><tr key={x.id}><td style={cell}><strong>{x.course_name}</strong>{x.course_code&&<div style={muted}>{x.course_code}</div>}</td><td style={cell}>{x.start_date||"—"}{x.end_date?" → "+x.end_date:""}</td><td style={cell}>RM {money(Number(x.total_fee))}</td><td style={cell}>RM {money(payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0))}</td><td style={cell}>RM {money(Math.max(0,Number(x.total_fee)-payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0)))}</td><td style={cell}>{x.status}</td><td style={cell}>{action("course",x)}</td></tr>):<tr><td colSpan={7} style={{...cell,textAlign:"center",padding:35}}>{courses.length ? "No courses match this status filter." : "No courses yet. Add your first course to get started."}</td></tr>)}</> }
           {tab==="Payments"&&table(["Course / Fee","Date","Amount","Account","Paid By","Remark","Actions"],payments.length?payments.map(x=><tr key={x.id}><td style={cell}>{x.item_name || (x.course_id ? courseNameFor(x.course_id) : "Other fee")}</td><td style={cell}>{x.payment_date}</td><td style={cell}>RM {money(Number(x.amount))}</td><td style={cell}>{x.account}</td><td style={cell}>{x.paid_by}</td><td style={cell}>{x.remark||"—"}</td><td style={cell}>{action("payment",x)}</td></tr>):<tr><td colSpan={7} style={{...cell,textAlign:"center",padding:35}}>No payments recorded yet.</td></tr>)}
           {tab==="Classes"&&table(["Class","Course","Date","Time","Location","Actions"],classes.length?classes.map(x=><tr key={x.id}><td style={cell}>{x.class_title}</td><td style={cell}>{courseNameFor(x.course_id)}</td><td style={cell}>{x.class_date}</td><td style={cell}>{x.start_time||"—"}{x.end_time?" – "+x.end_time:""}</td><td style={cell}>{x.location||"—"}</td><td style={cell}>{action("class",x)}</td></tr>):<tr><td colSpan={6} style={{...cell,textAlign:"center",padding:35}}>No classes scheduled yet.</td></tr>)}
           {tab==="Assignments"&&table(["Assignment","Course","Deadline","Status","Actions"],assignments.length?assignments.map(x=><tr key={x.id}><td style={cell}><strong>{x.title}</strong>{x.description&&<div style={muted}>{x.description}</div>}</td><td style={cell}>{courseNameFor(x.course_id)}</td><td style={cell}>{x.deadline}{x.deadline_time?" · "+x.deadline_time:""}</td><td style={cell}>{x.status}</td><td style={cell}>{action("assignment",x)}</td></tr>):<tr><td colSpan={5} style={{...cell,textAlign:"center",padding:35}}>No assignments yet.</td></tr>)}
