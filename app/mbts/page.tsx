@@ -204,7 +204,7 @@ export default function MBTSPage() {
         <button style={primaryStyle} onClick={()=>openNew(tab==="Courses"?"course":tab==="Payments"?"payment":tab==="Classes"?"class":"assignment")}>＋ Add {tab==="Courses"?"Course":tab==="Payments"?"Payment":tab==="Classes"?"Class":"Assignment"}</button>
       </header>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(155px,1fr))",gap:11,marginBottom:16}}>
-        {[["Courses",String(courses.length)],["Total Fees","RM "+money(totalFees)],["Paid","RM "+money(totalPaid)],["Outstanding","RM "+money(outstanding)]].map(([label,value])=><section key={label} style={panel}><div style={{...muted,fontWeight:650}}>{label}</div><div style={{fontSize:21,fontWeight:750,marginTop:6,color:"#66584b"}}>{value}</div></section>)}
+        {[["Courses",String(courses.length)],["Course Fees","RM "+money(totalFees)],["Total Spent","RM "+money(totalPaid)],["Outstanding","RM "+money(outstanding)]].map(([label,value])=><section key={label} style={panel}><div style={{...muted,fontWeight:650}}>{label}</div><div style={{fontSize:21,fontWeight:750,marginTop:6,color:"#66584b"}}>{value}</div></section>)}
       </div>
       {error&&<div style={{...panel,borderColor:"#e4b9ad",color:"#9d554b",marginBottom:12}}>{error}</div>}
       {notice&&<div style={{...panel,color:"#647d69",marginBottom:12}}>{notice}</div>}
