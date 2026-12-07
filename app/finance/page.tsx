@@ -7,6 +7,7 @@ type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
 type TransactionType = "Income" | "Expense" | "Transfer";
 type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
 type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
+type TransactionTab = "Transaction History" | "Monthly Fixed Expenses";
 type AccountTab = "Savings" | "Savings Goals" | "Fixed Deposit";
 type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | "asset" | null;
 type ManualPosition = { id: number; type: "Asset" | "Liability"; name: string; category: string; value: number; owner: FinanceView; remark: string };
@@ -74,6 +75,7 @@ const STORAGE = {
 
 const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
 const budgetTabs: BudgetTab[] = ["Monthly Budget", "Monthly Expenses", "Monthly Reports"];
+const transactionTabs: TransactionTab[] = ["Transaction History", "Monthly Fixed Expenses"];
 const accountTabs: AccountTab[] = ["Savings", "Savings Goals", "Fixed Deposit"];
 
 const accounts = [
@@ -206,6 +208,7 @@ export default function FinancePage() {
   const [activeView, setActiveView] = useState<FinanceView>("NATYEX");
   const [activeTab, setActiveTab] = useState<MainTab>("Overview");
   const [activeBudgetTab, setActiveBudgetTab] = useState<BudgetTab>("Monthly Budget");
+  const [activeTransactionTab, setActiveTransactionTab] = useState<TransactionTab>("Transaction History");
   const [activeAccountTab, setActiveAccountTab] = useState<AccountTab>("Savings");
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -1111,6 +1114,8 @@ export default function FinancePage() {
     const shownBankAccounts = transactionAccountFilter === "All Accounts" ? bankAccounts : bankAccounts.filter((name) => name === transactionAccountFilter);
     const shownWalletAccounts = transactionAccountFilter === "All Accounts" ? walletAccounts : walletAccounts.filter((name) => name === transactionAccountFilter);
     return <>
+      <div style={styles.subTabs}>{transactionTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTransactionTab(tab)} style={{ ...styles.subTab, ...(activeTransactionTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
+      {activeTransactionTab === "Transaction History" && <>
       <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
           <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
@@ -1160,7 +1165,8 @@ export default function FinancePage() {
           </table>
         </div>
       </div>
-
+      </>}
+      {activeTransactionTab === "Monthly Fixed Expenses" && <>
       <div style={{ ...styles.panel, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Fixed Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Update the preset amounts and accounts. Select the payment date, then mark each item as paid.</p></div>
@@ -1189,6 +1195,7 @@ export default function FinancePage() {
         </div>
         {filterMonth !== localToday().slice(0, 7) && <p style={{ ...styles.muted, marginTop: 12 }}>You can view previous months here. Mark as Paid is available for the current month only.</p>}
       </div>
+      </>}
     </>;
   }
 
