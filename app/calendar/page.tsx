@@ -1064,8 +1064,42 @@ export default function CalendarPage() {
       )}
 
       {showForm && (
-        <form className="calendar-form" onSubmit={saveEvent}>
-          <h2>{editingId ? "Edit Event" : "New Event"}</h2>
+        <>
+          {editingId && <div
+            aria-hidden="true"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) resetForm(); }}
+            style={{ position: "fixed", inset: 0, zIndex: 1199, background: "rgba(35, 47, 42, 0.48)" }}
+          />}
+          <form
+            className="calendar-form"
+            onSubmit={saveEvent}
+            style={editingId ? {
+              position: "fixed",
+              zIndex: 1200,
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              width: "min(560px, calc(100vw - 24px))",
+              maxHeight: "min(88dvh, 820px)",
+              overflowY: "auto",
+              boxSizing: "border-box",
+              margin: 0,
+              padding: 20,
+              borderRadius: 18,
+              background: "#fff",
+              boxShadow: "0 18px 60px rgba(35, 47, 42, 0.24)",
+            } : undefined}
+          >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <h2 style={{ margin: 0 }}>{editingId ? "Edit Event" : "New Event"}</h2>
+            {editingId && <button
+              type="button"
+              aria-label="Close edit event"
+              onClick={resetForm}
+              disabled={saving}
+              style={{ width: 38, height: 38, flex: "0 0 38px", border: "1px solid #d8ddd8", borderRadius: 10, background: "#fff", color: "#526d61", fontSize: 22, cursor: "pointer" }}
+            >×</button>}
+          </div>
 
           {editingHoliday && (
             <p style={{ color: "#9b6e5d", fontSize: "13px" }}>
@@ -1261,7 +1295,8 @@ export default function CalendarPage() {
                   : "Save Event"}
             </button>
           </div>
-        </form>
+          </form>
+        </>
       )}
 
       <section className="calendar-toolbar">
