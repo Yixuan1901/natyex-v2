@@ -1116,15 +1116,7 @@ export default function FinancePage() {
     return <>
       <div style={{ ...styles.panel, marginBottom: 16 }}>
 <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 16 }}>
-          <button
-            type="button"
-            aria-expanded={accountBalancesOpen}
-            onClick={() => setAccountBalancesOpen((open) => !open)}
-            style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "4px 0", border: 0, background: "transparent", color: "#526d61", cursor: "pointer", textAlign: "left" }}
-          >
-            <span style={{ fontSize: 13, fontWeight: 600 }}>Account Balances</span>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>{accountBalancesOpen ? "Hide ▲" : "Show ▼"}</span>
-          </button>
+          <h3 style={{ fontSize: 15, margin: "0 0 5px", color: "#526d61" }}>Account Balances</h3>
           <div style={{ marginTop: 14 }}>
             {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
               {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
