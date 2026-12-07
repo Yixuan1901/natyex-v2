@@ -242,6 +242,7 @@ export default function FinancePage() {
   const skipNextSyncWrite = useRef(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
   const [transactionAccountFilter, setTransactionAccountFilter] = useState("All Accounts");
+  const [accountBalancesOpen, setAccountBalancesOpen] = useState(false);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -1118,17 +1119,27 @@ export default function FinancePage() {
             <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
           </div>
         </div>
-        <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 16, marginTop: 16 }}>
-          <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Account Balances</h4>
-          {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
-            {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
-            {renderBalanceCards(shownBankAccounts)}
-            {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
-          </div>}
-          {shownWalletAccounts.length > 0 && <div>
-            {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>CASH / E-WALLET</div>}
-            {renderBalanceCards(shownWalletAccounts)}
-            {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
+        <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 16 }}>
+          <button
+            type="button"
+            aria-expanded={accountBalancesOpen}
+            onClick={() => setAccountBalancesOpen((open) => !open)}
+            style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "4px 0", border: 0, background: "transparent", color: "#526d61", cursor: "pointer", textAlign: "left" }}
+          >
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Account Balances</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{accountBalancesOpen ? "Hide ▲" : "Show ▼"}</span>
+          </button>
+          {accountBalancesOpen && <div style={{ marginTop: 14 }}>
+            {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
+              {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
+              {renderBalanceCards(shownBankAccounts)}
+              {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
+            </div>}
+            {shownWalletAccounts.length > 0 && <div>
+              {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>CASH / E-WALLET</div>}
+              {renderBalanceCards(shownWalletAccounts)}
+              {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
+            </div>}
           </div>}
         </div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
