@@ -245,7 +245,7 @@ export default function FinancePage() {
   const skipNextSyncWrite = useRef(false);
   const [filterMonth, setFilterMonth] = useState(today().slice(0, 7));
   const [transactionAccountFilter, setTransactionAccountFilter] = useState("All Accounts");
-  const [accountBalancesOpen, setAccountBalancesOpen] = useState(false);
+  const [accountBalancesOpen, setAccountBalancesOpen] = useState(true);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<TransactionType>("Expense");
@@ -1114,17 +1114,8 @@ export default function FinancePage() {
     const shownBankAccounts = transactionAccountFilter === "All Accounts" ? bankAccounts : bankAccounts.filter((name) => name === transactionAccountFilter);
     const shownWalletAccounts = transactionAccountFilter === "All Accounts" ? walletAccounts : walletAccounts.filter((name) => name === transactionAccountFilter);
     return <>
-      <div style={styles.subTabs}>{transactionTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTransactionTab(tab)} style={{ ...styles.subTab, ...(activeTransactionTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
-      {activeTransactionTab === "Transaction History" && <>
-      <div style={styles.panel}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
-            <label style={styles.field}><span style={styles.fieldLabel}>Account Filter</span><select style={styles.input} value={transactionAccountFilter} onChange={(e) => setTransactionAccountFilter(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
-          </div>
-        </div>
-        <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 16 }}>
+      <div style={{ ...styles.panel, marginBottom: 16 }}>
+<div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 16 }}>
           <button
             type="button"
             aria-expanded={accountBalancesOpen}
@@ -1134,7 +1125,7 @@ export default function FinancePage() {
             <span style={{ fontSize: 13, fontWeight: 600 }}>Account Balances</span>
             <span style={{ fontSize: 12, fontWeight: 600 }}>{accountBalancesOpen ? "Hide ▲" : "Show ▼"}</span>
           </button>
-          {accountBalancesOpen && <div style={{ marginTop: 14 }}>
+          <div style={{ marginTop: 14 }}>
             {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
               {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
               {renderBalanceCards(shownBankAccounts)}
@@ -1145,7 +1136,19 @@ export default function FinancePage() {
               {renderBalanceCards(shownWalletAccounts)}
               {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
             </div>}
-          </div>}
+          </div>
+        </div>
+
+      </div>
+      <div style={styles.subTabs}>{transactionTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTransactionTab(tab)} style={{ ...styles.subTab, ...(activeTransactionTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
+      {activeTransactionTab === "Transaction History" && <>
+      <div style={styles.panel}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+          <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Transaction History</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {accountFilteredTransactions.length} records</p></div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+            <label style={styles.field}><span style={styles.fieldLabel}>Account Filter</span><select style={styles.input} value={transactionAccountFilter} onChange={(e) => setTransactionAccountFilter(e.target.value)}><option value="All Accounts">All Accounts</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
+          </div>
         </div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 680 }}>
