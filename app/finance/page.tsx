@@ -1407,6 +1407,20 @@ export default function FinancePage() {
     </>;
   }
 
+  function epfForm(_isEdit = false) {
+    return <form onSubmit={saveEpf}>
+      <div style={styles.formGrid}>
+        <label style={styles.field}><span style={styles.fieldLabel}>Record Date</span><input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Member</span><select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Total Contribution (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfTotalContribution} onChange={(e) => setEpfTotalContribution(e.target.value)} placeholder="0.00" required /></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>Adjustment Type</span><select style={styles.input} value={epfAdjustmentMode} onChange={(e) => setEpfAdjustmentMode(e.target.value as "rate" | "amount")}><option value="amount">Fixed Amount (RM)</option><option value="rate">Percentage (%)</option></select></label>
+        <label style={styles.field}><span style={styles.fieldLabel}>{epfAdjustmentMode === "rate" ? "Adjustment (%)" : "Adjustment (RM)"}</span><input style={styles.input} type="number" step="0.01" value={epfAdjustmentValue} onChange={(e) => setEpfAdjustmentValue(e.target.value)} placeholder="0" /></label>
+        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" /></label>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 20 }}><button type="submit" style={styles.submit}>{editingEpfId === null ? "Save EPF Record" : "Save Changes"}</button><button type="button" style={styles.cancel} onClick={closeEditModal}>Cancel</button></div>
+    </form>;
+  }
+
   function renderEPF() {
     const sortedRecords = epfRecords.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     return <div style={styles.panel}>
