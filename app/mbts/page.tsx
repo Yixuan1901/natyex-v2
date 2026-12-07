@@ -209,7 +209,7 @@ export default function MBTSPage() {
 
   return <main style={{minHeight:"100vh",background:"#f5f2ec",padding:"22px clamp(14px,3vw,34px) 48px",color:"#51463b",fontFamily:"inherit"}}>
     <div style={{maxWidth:1180,margin:"0 auto"}}>
-      <a href="/" style={{display:"inline-block",color:"#8b7c6b",fontSize:12,textDecoration:"none",marginBottom:16}}>← Back to Dashboard</a>
+      <a href="/" className="module-back-button">← Back to Dashboard</a>
       <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:14,flexWrap:"wrap",marginBottom:20}}>
         <div><div style={{fontSize:11,letterSpacing:2,color:"#9a8d7f",fontWeight:700}}>LEARNING & DEVELOPMENT</div><h1 style={{fontSize:28,margin:"5px 0",fontWeight:750}}>MBTS</h1><p style={{...muted,margin:0}}>Courses, payments and learning schedule</p></div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button style={buttonStyle} onClick={()=>openNew("class")}>＋ Add Class</button><button style={primaryStyle} onClick={()=>openNew(tab==="Courses"?"course":"payment")}>＋ Add {tab==="Courses"?"Course":"Payment"}</button></div>
@@ -238,6 +238,7 @@ export default function MBTSPage() {
       </section>
       <p style={{...muted,marginTop:14}}>Shared access: Yi Xuan and Fer can both view, add, edit and delete MBTS records. Class dates and assignment deadlines are linked to Fer’s Calendar.</p>
     </div>
+    <button type="button" className="back-to-top-button" aria-label="Back to Top" title="Back to Top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>
     {renderModal()}
   </main>;
 }
