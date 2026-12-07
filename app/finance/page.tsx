@@ -5,9 +5,9 @@ import { createClient } from "../../lib/supabase/client";
 
 type FinanceView = "Yi Xuan" | "Fer" | "NATYEX";
 type TransactionType = "Income" | "Expense" | "Transfer";
-type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Accounts & Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
+type MainTab = "Overview" | "Transactions" | "Monthly Budget & Reports" | "Savings" | "EPF Savings" | "Home Loan" | "Assets & Liabilities";
 type BudgetTab = "Monthly Budget" | "Monthly Expenses" | "Monthly Reports";
-type AccountTab = "Bank Accounts" | "Cash / E-wallet" | "Savings" | "Savings Goals" | "Fixed Deposit";
+type AccountTab = "Savings" | "Savings Goals" | "Fixed Deposit";
 type EditModal = "balance" | "budget" | "savings" | "goal" | "fd" | "epf" | "loan" | "repayment" | "asset" | null;
 type ManualPosition = { id: number; type: "Asset" | "Liability"; name: string; category: string; value: number; owner: FinanceView; remark: string };
 type Receivable = { id: number; person: string; date: string; amount: number; received: number; owner: FinanceView; remark: string };
@@ -72,9 +72,9 @@ const STORAGE = {
   receivables: "natyex-finance-money-owed-to-us",
 };
 
-const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Accounts & Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
+const mainTabs: MainTab[] = ["Overview", "Transactions", "Monthly Budget & Reports", "Savings", "EPF Savings", "Home Loan", "Assets & Liabilities"];
 const budgetTabs: BudgetTab[] = ["Monthly Budget", "Monthly Expenses", "Monthly Reports"];
-const accountTabs: AccountTab[] = ["Bank Accounts", "Cash / E-wallet", "Savings", "Savings Goals", "Fixed Deposit"];
+const accountTabs: AccountTab[] = ["Savings", "Savings Goals", "Fixed Deposit"];
 
 const accounts = [
   "PBB (Fer)", "CIMB (Fer)", "PBB (YX)", "HLB (YX)", "Maybank (YX)",
@@ -206,7 +206,7 @@ export default function FinancePage() {
   const [activeView, setActiveView] = useState<FinanceView>("NATYEX");
   const [activeTab, setActiveTab] = useState<MainTab>("Overview");
   const [activeBudgetTab, setActiveBudgetTab] = useState<BudgetTab>("Monthly Budget");
-  const [activeAccountTab, setActiveAccountTab] = useState<AccountTab>("Bank Accounts");
+  const [activeAccountTab, setActiveAccountTab] = useState<AccountTab>("Savings");
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(defaultFixedExpenses);
@@ -1107,6 +1107,8 @@ export default function FinancePage() {
   }
 
   function renderTransactions() {
+    const shownBankAccounts = transactionAccountFilter === "All Accounts" ? bankAccounts : bankAccounts.filter((name) => name === transactionAccountFilter);
+    const shownWalletAccounts = transactionAccountFilter === "All Accounts" ? walletAccounts : walletAccounts.filter((name) => name === transactionAccountFilter);
     return <>
       <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
@@ -1116,7 +1118,19 @@ export default function FinancePage() {
             <label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label>
           </div>
         </div>
-        <div style={styles.metricGrid}>{[["Income", overviewIncome], ["Expenses", overviewExpenses], ["Balance", overviewIncome - overviewExpenses]].map(([label, value]) => <div key={String(label)} style={styles.metricCard}><div style={styles.metricLabel}>{label}</div><div style={styles.metricValue}>RM {money(Number(value))}</div></div>)}</div>
+        <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 16, marginTop: 16 }}>
+          <h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Account Balances</h4>
+          {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
+            {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
+            {renderBalanceCards(shownBankAccounts)}
+            {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
+          </div>}
+          {shownWalletAccounts.length > 0 && <div>
+            {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>CASH / E-WALLET</div>}
+            {renderBalanceCards(shownWalletAccounts)}
+            {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
+          </div>}
+        </div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 680 }}>
             <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
@@ -1387,42 +1401,10 @@ export default function FinancePage() {
   function renderAccounts() {
     return <>
       <div style={styles.subTabs}>{accountTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveAccountTab(tab)} style={{ ...styles.subTab, ...(activeAccountTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
-      {activeAccountTab === "Bank Accounts" && <div style={styles.panel}>
-        <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Bank Accounts</h3><p style={{ ...styles.muted, margin: 0 }}>Manually update each bank account balance. No bank connection or automatic sync.</p></div>
-        <div style={{ marginBottom: 20 }}>
-          <h4 style={{ fontSize: 12, color: "#718b83", margin: "0 0 10px", fontWeight: 700 }}>Fer & Dad</h4>
-          {renderBalanceCards(["PBB (Fer)", "CIMB (Fer)", "HLB (Dad)"])}
-        </div>
-        <div>
-          <h4 style={{ fontSize: 12, color: "#718b83", margin: "0 0 10px", fontWeight: 700 }}>Yi Xuan (YX)</h4>
-          {renderBalanceCards(["PBB (YX)", "HLB (YX)", "Maybank (YX)", "RHB (YX)"])}
-        </div>
-        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span style={styles.muted}>Combined bank balances</span><strong style={{ color: "#526d61" }}>RM {money(bankAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>
-      </div>}
-      {activeAccountTab === "Cash / E-wallet" && <div style={styles.panel}>
-        <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Cash / E-wallet</h3><p style={{ ...styles.muted, margin: 0 }}>Manage cash and e-wallet balances separately.</p></div>
-        {renderBalanceCards(walletAccounts)}
-        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 16, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>
-      </div>}
       {activeAccountTab === "Savings" && renderSavings()}
       {activeAccountTab === "Savings Goals" && renderGoals()}
       {activeAccountTab === "Fixed Deposit" && renderFixedDeposits()}
     </>;
-  }
-
-  function epfForm(isModal = false) {
-    return <form onSubmit={saveEpf}>
-      <div style={styles.formGrid}>
-        <label style={styles.field}><span style={styles.fieldLabel}>Record Date</span><input style={styles.input} type="date" value={epfDate} onChange={(e) => setEpfDate(e.target.value)} required /></label>
-        <label style={styles.field}><span style={styles.fieldLabel}>Member</span><select style={styles.input} value={epfMember} onChange={(e) => setEpfMember(e.target.value as "Yi Xuan" | "Fer")}><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
-        <label style={styles.field}><span style={styles.fieldLabel}>Total Contribution (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={epfTotalContribution} onChange={(e) => setEpfTotalContribution(e.target.value)} placeholder="Employee + employer" /></label>
-        <label style={styles.field}><span style={styles.fieldLabel}>Dividend / Other Adjustment Type</span><select style={styles.input} value={epfAdjustmentMode} onChange={(e) => setEpfAdjustmentMode(e.target.value as "rate" | "amount")}><option value="amount">Amount (RM)</option><option value="rate">Rate (%)</option></select></label>
-        <label style={styles.field}><span style={styles.fieldLabel}>{epfAdjustmentMode === "rate" ? "Adjustment Rate (%)" : "Adjustment Amount (RM)"}</span><input style={styles.input} type="number" step="0.01" value={epfAdjustmentValue} onChange={(e) => setEpfAdjustmentValue(e.target.value)} placeholder={epfAdjustmentMode === "rate" ? "e.g. 2.50" : "Use negative value for deduction"} /></label>
-        <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={epfRemark} onChange={(e) => setEpfRemark(e.target.value)} placeholder="Optional notes" /></label>
-      </div>
-      <p style={{ ...styles.muted, marginTop: 10 }}>Balance after record = previous balance + total contribution + dividend / adjustment. Rate is calculated on the balance after contribution.</p>
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button type="submit" style={styles.submit}>{editingEpfId !== null ? "Save Changes" : "Add EPF Record"}</button><button type="button" style={styles.cancel} onClick={isModal ? closeEditModal : resetEpfForm}>Cancel</button></div>
-    </form>;
   }
 
   function renderEPF() {
@@ -1632,7 +1614,7 @@ export default function FinancePage() {
       {activeTab === "Overview" && renderOverview()}
       {activeTab === "Transactions" && renderTransactions()}
       {activeTab === "Monthly Budget & Reports" && renderBudget()}
-      {activeTab === "Accounts & Savings" && renderAccounts()}
+      {activeTab === "Savings" && renderAccounts()}
       {activeTab === "EPF Savings" && renderEPF()}
       {activeTab === "Home Loan" && renderHomeLoan()}
       {activeTab === "Assets & Liabilities" && renderAssetsLiabilities()}
