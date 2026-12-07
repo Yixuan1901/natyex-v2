@@ -211,15 +211,15 @@ export default function MBTSPage() {
     <div style={{maxWidth:1180,margin:"0 auto"}}>
       <a href="/" style={{display:"inline-block",color:"#8b7c6b",fontSize:12,textDecoration:"none",marginBottom:16}}>← Back to Dashboard</a>
       <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:14,flexWrap:"wrap",marginBottom:20}}>
-        <div><div style={{fontSize:11,letterSpacing:2,color:"#9a8d7f",fontWeight:700}}>LEARNING & DEVELOPMENT</div><h1 style={{fontSize:28,margin:"5px 0",fontWeight:750}}>MBTS</h1><p style={{...muted,margin:0}}>Courses, payments, class schedule and assignments</p></div>
-        <button style={primaryStyle} onClick={()=>openNew(tab==="Courses"?"course":tab==="Payments"?"payment":tab==="Classes"?"class":"assignment")}>＋ Add {tab==="Courses"?"Course":tab==="Payments"?"Payment":tab==="Classes"?"Class":"Assignment"}</button>
+        <div><div style={{fontSize:11,letterSpacing:2,color:"#9a8d7f",fontWeight:700}}>LEARNING & DEVELOPMENT</div><h1 style={{fontSize:28,margin:"5px 0",fontWeight:750}}>MBTS</h1><p style={{...muted,margin:0}}>Courses, payments and learning schedule</p></div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button style={buttonStyle} onClick={()=>openNew("class")}>＋ Add Class</button><button style={primaryStyle} onClick={()=>openNew(tab==="Courses"?"course":"payment")}>＋ Add {tab==="Courses"?"Course":"Payment"}</button></div>
       </header>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(155px,1fr))",gap:11,marginBottom:16}}>
         {[["Courses",String(courses.length)],["Course Fees","RM "+money(totalFees)],["Total Spent","RM "+money(totalPaid)],["Outstanding","RM "+money(outstanding)]].map(([label,value])=><section key={label} style={panel}><div style={{...muted,fontWeight:650}}>{label}</div><div style={{fontSize:21,fontWeight:750,marginTop:6,color:"#66584b"}}>{value}</div></section>)}
       </div>
       {error&&<div style={{...panel,borderColor:"#e4b9ad",color:"#9d554b",marginBottom:12}}>{error}</div>}
       {notice&&<div style={{...panel,color:"#647d69",marginBottom:12}}>{notice}</div>}
-      <nav style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:10,marginBottom:5}}>{["Courses","Payments","Classes"].map(x=><button key={x} onClick={()=>setTab(x)} style={{...buttonStyle,whiteSpace:"nowrap",background:tab===x?"#897b6b":"#fff",color:tab===x?"#fff":"#776b60",borderColor:tab===x?"#897b6b":"#ded8cf"}}>{x}</button>)}</nav>
+      <nav style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:10,marginBottom:5}}>{["Courses","Payments"].map(x=><button key={x} onClick={()=>setTab(x)} style={{...buttonStyle,whiteSpace:"nowrap",background:tab===x?"#897b6b":"#fff",color:tab===x?"#fff":"#776b60",borderColor:tab===x?"#897b6b":"#ded8cf"}}>{x}</button>)}</nav>
       <section style={panel}>
         {loading?<p style={muted}>Loading MBTS records…</p>:<>
           {tab==="Courses"&&<><div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"end",marginTop:10}}>
@@ -228,7 +228,7 @@ export default function MBTSPage() {
             <span style={{...muted,paddingBottom:10}}>{visibleCourses.length} of {courses.length} courses</span>
           </div>{table(["Course","Dates","Total Fee","Paid","Balance","Status","Actions"],visibleCourses.length?visibleCourses.map(x=><tr key={x.id}><td style={cell}><strong>{x.course_name}</strong>{x.course_code&&<div style={muted}>{x.course_code}</div>}</td><td style={cell}>{x.start_date||"—"}{x.end_date?" → "+x.end_date:""}</td><td style={cell}>RM {money(Number(x.total_fee))}</td><td style={cell}>RM {money(payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0))}</td><td style={cell}>RM {money(Math.max(0,Number(x.total_fee)-payments.filter(p=>p.course_id===x.id).reduce((s,p)=>s+Number(p.amount),0)))}</td><td style={cell}>{x.status}</td><td style={cell}>{action("course",x)}</td></tr>):<tr><td colSpan={7} style={{...cell,textAlign:"center",padding:35}}>{courses.length ? "No courses match this status filter." : "No courses yet. Add your first course to get started."}</td></tr>)}</> }
           {tab==="Payments"&&table(["Course / Fee","Date","Amount","Account","Paid By","Remark","Actions"],payments.length?payments.map(x=><tr key={x.id}><td style={cell}>{x.item_name || (x.course_id ? courseNameFor(x.course_id) : "Other fee")}</td><td style={cell}>{x.payment_date}</td><td style={cell}>RM {money(Number(x.amount))}</td><td style={cell}>{x.account}</td><td style={cell}>{x.paid_by}</td><td style={cell}>{x.remark||"—"}</td><td style={cell}>{action("payment",x)}</td></tr>):<tr><td colSpan={7} style={{...cell,textAlign:"center",padding:35}}>No payments recorded yet.</td></tr>)}
-          {tab==="Classes"&&table(["Class","Course","Date","Time","Location","Actions"],classes.length?classes.map(x=><tr key={x.id}><td style={cell}>{x.class_title}</td><td style={cell}>{courseNameFor(x.course_id)}</td><td style={cell}>{x.class_date}</td><td style={cell}>{x.start_time||"—"}{x.end_time?" – "+x.end_time:""}</td><td style={cell}>{x.location||"—"}</td><td style={cell}>{action("class",x)}</td></tr>):<tr><td colSpan={6} style={{...cell,textAlign:"center",padding:35}}>No classes scheduled yet.</td></tr>)}
+
 
         </>}
       </section>
