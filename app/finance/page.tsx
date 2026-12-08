@@ -613,9 +613,19 @@ export default function FinancePage() {
     return Object.entries(result).map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
   }, [visibleTransactions]);
 
+  const nonClaimExpenseBreakdown = useMemo(
+    () => expenseBreakdown.filter((item) => item.name.trim().toLowerCase() !== "to claim"),
+    [expenseBreakdown],
+  );
+  const actualHouseholdExpenses = useMemo(
+    () => visibleTransactions
+      .filter((item) => item.type === "Expense" && item.category.trim().toLowerCase() !== "to claim")
+      .reduce((sum, item) => sum + item.amount, 0),
+    [visibleTransactions],
+  );
   const totalBudget = monthlyBudgets.reduce((sum, item) => sum + item.amount, 0);
-  const budgetRemaining = totalBudget - totals.expenses;
-  const budgetUsage = totalBudget > 0 ? totals.expenses / totalBudget * 100 : 0;
+  const budgetRemaining = totalBudget - actualHouseholdExpenses;
+  const budgetUsage = totalBudget > 0 ? actualHouseholdExpenses / totalBudget * 100 : 0;
   const totalSavings = savings.reduce((sum, item) => sum + item.amount, 0);
   const totalFDPrincipal = fixedDeposits.reduce((sum, item) => sum + item.principal, 0);
   const money = (value: number) => value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1270,7 +1280,7 @@ export default function FinancePage() {
         <div style={{ marginTop: 24 }}><h4 style={{ fontSize: 13, margin: "0 0 12px" }}>Budget Overview</h4>
           <div style={styles.metricGrid}>
             <div style={styles.metricCard}><div style={styles.metricLabel}>Total Budget</div><div style={styles.metricValue}>RM {money(totalBudget)}</div></div>
-            <div style={styles.metricCard}><div style={styles.metricLabel}>Actual Expenses</div><div style={styles.metricValue}>RM {money(totals.expenses)}</div></div>
+            <div style={styles.metricCard}><div style={styles.metricLabel}>Actual Expenses</div><div style={styles.metricValue}>RM {money(actualHouseholdExpenses)}</div></div>
             <div style={styles.metricCard}><div style={styles.metricLabel}>Remaining Budget</div><div style={{ ...styles.metricValue, color: budgetRemaining < 0 ? "#b98273" : "#526d61" }}>RM {money(budgetRemaining)}</div></div>
           </div>
           {totalBudget > 0 && <div style={{ marginTop: 18 }}><div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#78847e" }}><span>Budget used</span><strong>{budgetUsage.toFixed(1)}%</strong></div><div style={{ height: 8, borderRadius: 20, background: "#edf0eb", overflow: "hidden", marginTop: 8 }}><div style={{ width: `${Math.min(budgetUsage, 100)}%`, height: "100%", background: budgetUsage > 100 ? "#b98273" : "#718b83" }} /></div></div>}
@@ -1279,7 +1289,7 @@ export default function FinancePage() {
           {monthlyBudgets.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 20 }}>No budgets set yet. Add your household budget categories here.</p> :
             <div style={styles.tableWrap}><table style={styles.table}><thead><tr>{["Category", "Budget (RM)", "Actual (RM)", "Remaining (RM)", "Actions"].map((label) => <th key={label} style={styles.th}>{label}</th>)}</tr></thead><tbody>
               {monthlyBudgets.map((item) => {
-                const actual = expenseBreakdown.find((entry) => entry.name === item.category)?.total || 0;
+                const actual = nonClaimExpenseBreakdown.find((entry) => entry.name === item.category)?.total || 0;
                 const remaining = item.amount - actual;
                 return <tr key={item.id}><td style={styles.td}>{item.category}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{money(actual)}</td><td style={{ ...styles.td, color: remaining < 0 ? "#b98273" : "#526d61" }}>{money(remaining)}</td>
                   <td style={styles.td}><div style={{ display: "flex", gap: 10 }}><button type="button" onClick={() => editBudget(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button><button type="button" onClick={() => deleteBudget(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></div></td></tr>;
@@ -1289,9 +1299,9 @@ export default function FinancePage() {
       </div>}
       {activeBudgetTab === "Monthly Expenses" && <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}><div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Actual expenses grouped by category.</p></div><label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label></div>
-        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> : <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
-            {expenseBreakdown.map((item) => <tr key={item.name}><td style={styles.td}>{item.name}</td><td style={styles.td}>{money(item.total)}</td><td style={styles.td}>{totals.expenses > 0 ? `${(item.total / totals.expenses * 100).toFixed(1)}%` : "—"}</td></tr>)}
-            <tr><td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td><td style={{ ...styles.td, fontWeight: 700 }}>RM {money(totals.expenses)}</td><td style={{ ...styles.td, fontWeight: 700 }}>100%</td></tr>
+        {nonClaimExpenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> : <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
+            {nonClaimExpenseBreakdown.map((item) => <tr key={item.name}><td style={styles.td}>{item.name}</td><td style={styles.td}>{money(item.total)}</td><td style={styles.td}>{actualHouseholdExpenses > 0 ? `${(item.total / actualHouseholdExpenses * 100).toFixed(1)}%` : "—"}</td></tr>)}
+            <tr><td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td><td style={{ ...styles.td, fontWeight: 700 }}>RM {money(actualHouseholdExpenses)}</td><td style={{ ...styles.td, fontWeight: 700 }}>{actualHouseholdExpenses > 0 ? "100%" : "—"}</td></tr>
           </tbody></table></div>}
         <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
