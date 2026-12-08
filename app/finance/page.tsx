@@ -83,7 +83,7 @@ const accounts = [
   "RHB (YX)", "HLB (Dad)", "TNG Wallet (Fer)", "TNG Wallet (YX)",
   "BigPay", "Versa", "Cash",
 ];
-const bankAccounts = accounts.filter((name) => !["TNG Wallet (Fer)", "TNG Wallet (YX)", "BigPay", "Versa", "Cash"].includes(name));
+const bankAccounts = ["PBB (YX)", "HLB (YX)", "Maybank (YX)", "RHB (YX)", "HLB (Dad)", "PBB (Fer)", "CIMB (Fer)"];
 const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
 const expenseCategories = ["Electricity", "Water", "Indahwater", "Food", "Groceries", "Transport", "Entertainment", "Education", "Offering", "To Claim", "Others"];
 
