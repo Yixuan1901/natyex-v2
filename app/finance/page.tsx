@@ -1154,9 +1154,12 @@ export default function FinancePage() {
     const shownWalletAccounts = transactionAccountFilter === "All Accounts" ? walletAccounts : walletAccounts.filter((name) => name === transactionAccountFilter);
     return <>
       <div style={{ ...styles.panel, marginBottom: 16 }}>
-<div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 16 }}>
-          <h3 style={{ fontSize: 15, margin: "0 0 5px", color: "#526d61" }}>Account Balances</h3>
-          <div style={{ marginTop: 14 }}>
+        <button type="button" aria-expanded={accountBalancesOpen} onClick={() => setAccountBalancesOpen((open) => !open)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, border: 0, padding: 0, background: "transparent", cursor: "pointer", textAlign: "left" }}>
+          <span style={{ fontSize: 15, fontWeight: 600, color: "#526d61" }}>Account Balances</span>
+          <span aria-hidden="true" style={{ color: "#718b83", fontSize: 18 }}>{accountBalancesOpen ? "⌄" : "›"}</span>
+        </button>
+        {accountBalancesOpen && <div style={{ borderTop: "1px solid #edf0eb", paddingTop: 12, marginTop: 12 }}>
+          <div style={{ marginTop: 2 }}>
             {shownBankAccounts.length > 0 && <div style={{ marginBottom: shownWalletAccounts.length > 0 ? 18 : 0 }}>
               {transactionAccountFilter === "All Accounts" && <div style={{ fontSize: 11, color: "#718b83", fontWeight: 700, marginBottom: 8 }}>BANK ACCOUNTS</div>}
               {renderBalanceCards(shownBankAccounts)}
@@ -1168,8 +1171,7 @@ export default function FinancePage() {
               {transactionAccountFilter === "All Accounts" && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10 }}><span style={styles.muted}>Combined cash & e-wallet balances</span><strong style={{ color: "#526d61" }}>RM {money(walletAccounts.reduce((sum, name) => sum + (balances[name] || 0), 0))}</strong></div>}
             </div>}
           </div>
-        </div>
-
+        </div>}
       </div>
       <div style={styles.subTabs}>{transactionTabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTransactionTab(tab)} style={{ ...styles.subTab, ...(activeTransactionTab === tab ? styles.activeSubTab : {}) }}>{tab}</button>)}</div>
       {activeTransactionTab === "Transaction History" && <>
