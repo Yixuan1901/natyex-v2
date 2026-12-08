@@ -306,6 +306,7 @@ export default function FinancePage() {
   const [fixedPaymentDates, setFixedPaymentDates] = useState<Record<string, string>>({});
 
   const [budgetCategory, setBudgetCategory] = useState("");
+  const [monthlyExpenseCategoryFilter, setMonthlyExpenseCategoryFilter] = useState("All Categories");
   const [budgetAmount, setBudgetAmount] = useState("");
   const [editingBudgetId, setEditingBudgetId] = useState<number | null>(null);
 
@@ -1288,10 +1289,29 @@ export default function FinancePage() {
       </div>}
       {activeBudgetTab === "Monthly Expenses" && <div style={styles.panel}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}><div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Expenses</h3><p style={{ ...styles.muted, margin: 0 }}>Actual expenses grouped by category.</p></div><label style={styles.field}><span style={styles.fieldLabel}>Month</span><input style={styles.input} type="month" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} /></label></div>
-        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> :          <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
+        {expenseBreakdown.length === 0 ? <p style={{ ...styles.muted, textAlign: "center", padding: 24 }}>No expenses recorded for this month.</p> : <div style={styles.tableWrap}><table style={styles.table}><thead><tr><th style={styles.th}>Expense Category</th><th style={styles.th}>Amount (RM)</th><th style={styles.th}>Share of Expenses</th></tr></thead><tbody>
             {expenseBreakdown.map((item) => <tr key={item.name}><td style={styles.td}>{item.name}</td><td style={styles.td}>{money(item.total)}</td><td style={styles.td}>{totals.expenses > 0 ? `${(item.total / totals.expenses * 100).toFixed(1)}%` : "—"}</td></tr>)}
             <tr><td style={{ ...styles.td, fontWeight: 700 }}>Total Expenses</td><td style={{ ...styles.td, fontWeight: 700 }}>RM {money(totals.expenses)}</td><td style={{ ...styles.td, fontWeight: 700 }}>100%</td></tr>
           </tbody></table></div>}
+        <div style={{ borderTop: "1px solid #edf0eb", marginTop: 22, paddingTop: 18 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
+            <div><h4 style={{ fontSize: 14, margin: "0 0 5px" }}>Transactions by Category</h4><p style={{ ...styles.muted, margin: 0 }}>Choose a category to view every expense recorded under it.</p></div>
+            <label style={styles.field}><span style={styles.fieldLabel}>Filter by Category</span><select style={styles.input} value={monthlyExpenseCategoryFilter} onChange={(e) => setMonthlyExpenseCategoryFilter(e.target.value)}><option value="All Categories">All Categories</option>{expenseBreakdown.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
+          </div>
+          {(() => {
+            const categoryTransactions = visibleTransactions.filter((item) => item.type === "Expense" && (monthlyExpenseCategoryFilter === "All Categories" ? true : (item.category || "Uncategorised") === monthlyExpenseCategoryFilter));
+            const categoryTotal = categoryTransactions.reduce((sum, item) => sum + item.amount, 0);
+            return <>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+                <span style={styles.muted}>{monthlyExpenseCategoryFilter} · {categoryTransactions.length} transactions</span>
+                <strong style={{ color: "#526d61" }}>Total: RM {money(categoryTotal)}</strong>
+              </div>
+              <div style={styles.tableWrap}><table style={{ ...styles.table, minWidth: 620 }}><thead><tr>{["Date", "Category", "Amount (RM)", "Account", "Remark"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
+                <tbody>{categoryTransactions.length === 0 ? <tr><td colSpan={5} style={{ ...styles.td, textAlign: "center", padding: 24 }}>No transactions found for this category and month.</td></tr> : categoryTransactions.map((item) => <tr key={item.id}><td style={styles.td}>{item.date}</td><td style={styles.td}>{item.category || "Uncategorised"}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}>{item.account || "—"}</td><td style={styles.td}>{item.remark || "—"}</td></tr>)}</tbody>
+              </table></div>
+            </>;
+          })()}
+        </div>
       </div>}
       {activeBudgetTab === "Monthly Reports" && <div style={styles.panel}>
         <div style={{ marginBottom: 16 }}><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Monthly Reports</h3><p style={{ ...styles.muted, margin: 0 }}>{activeView} · {filterMonth}</p></div>
