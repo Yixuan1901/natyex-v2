@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
-import { FINANCE_ACCOUNTS, syncPurchaseExpense } from "../../lib/finance/syncPurchaseExpense";
+import { FINANCE_ACCOUNTS, syncPurchaseExpense, syncHotWheelsResaleIncome } from "../../lib/finance/syncPurchaseExpense";
 
 type Row = Record<string, any>;
 type TabId = "collection" | "resell" | "purchases";
@@ -212,6 +212,7 @@ export default function HotWheelsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [paidFrom, setPaidFrom] = useState<string>("");
+  const [receivedTo, setReceivedTo] = useState<string>("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -478,6 +479,7 @@ export default function HotWheelsPage() {
     setNotice("");
     setEditingId(null);
     setPaidFrom("");
+    setReceivedTo("");
     setFormValues(getDefaultValues(activeTab));
     setFormOpen(true);
   }
@@ -509,6 +511,7 @@ export default function HotWheelsPage() {
     setError("");
     setNotice("");
     setEditingId(row.id);
+    setReceivedTo("");
     setFormValues(values);
     setFormOpen(true);
   }
@@ -519,6 +522,7 @@ export default function HotWheelsPage() {
     setFormOpen(false);
     setEditingId(null);
     setPaidFrom("");
+    setReceivedTo("");
     setFormValues(
       getDefaultValues(activeTab === "resell" ? "resell" : "collection")
     );
@@ -672,6 +676,11 @@ export default function HotWheelsPage() {
       return;
     }
 
+    if (formValues.item_purpose === "for_resale" && hasSellingDate && hasSellingPrice && !receivedTo) {
+      setError("Please choose the Finance account that received this sale.");
+      return;
+    }
+
     const payload = buildPayload();
 
     for (const field of ["purchase_price", "selling_price"]) {
@@ -689,6 +698,8 @@ export default function HotWheelsPage() {
       const supabase = createClient();
       const matchedModel = await findOrCreateModel(formValues.model_name);
       payload.model_id = matchedModel.id;
+
+      let savedItemId = editingId;
 
       if (editingId) {
         const existingItem = data.collection.find(
@@ -760,12 +771,14 @@ export default function HotWheelsPage() {
           }
         }
 
-        const { error: insertError } = await supabase
+        const { data: insertedItem, error: insertError } = await supabase
           .from("hot_wheels_collection_items")
           .insert({
             ...payload,
             purchase_id: newPurchase.id,
-          });
+          })
+          .select("id")
+          .single();
 
         if (insertError) {
           await supabase
@@ -776,6 +789,19 @@ export default function HotWheelsPage() {
 
           throw insertError;
         }
+        savedItemId = insertedItem.id;
+      }
+
+      if (payload.item_purpose === "for_resale" && savedItemId) {
+        await syncHotWheelsResaleIncome(supabase, {
+          householdId,
+          itemId: savedItemId,
+          modelName: formValues.model_name.trim(),
+          amount: payload.selling_price,
+          account: receivedTo,
+          date: payload.selling_date,
+          sold: payload.status === "sold",
+        });
       }
 
       await loadData();
@@ -913,6 +939,18 @@ export default function HotWheelsPage() {
             />
           )}
         </div>
+        {field.name === "selling_price" &&
+          formValues.item_purpose === "for_resale" &&
+          Boolean(formValues.selling_date) &&
+          Boolean(formValues.selling_price) && (
+            <div key="received-to-finance-account" style={{ minWidth: 0 }}>
+              <label style={labelStyle}>Received To (Finance Account) *</label>
+              <select value={receivedTo} onChange={(event) => setReceivedTo(event.target.value)} required style={inputStyle}>
+                <option value="">Choose account</option>
+                {FINANCE_ACCOUNTS.map((accountName) => <option key={accountName} value={accountName}>{accountName}</option>)}
+              </select>
+            </div>
+          )}
         {field.name === "purchase_price" &&
           formValues.item_purpose === "own_collection" && (
             <div key="paid-from-finance-account" style={{ minWidth: 0 }}>
