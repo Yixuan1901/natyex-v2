@@ -792,7 +792,10 @@ export default function HotWheelsPage() {
         savedItemId = insertedItem.id;
       }
 
-      if (payload.item_purpose === "for_resale" && savedItemId) {
+      const wasResale = savedItemId
+        ? data.collection.some((item) => item.id === savedItemId && isResale(item))
+        : false;
+      if (savedItemId && (payload.item_purpose === "for_resale" || wasResale)) {
         await syncHotWheelsResaleIncome(supabase, {
           householdId,
           itemId: savedItemId,
@@ -800,7 +803,7 @@ export default function HotWheelsPage() {
           amount: payload.selling_price,
           account: receivedTo,
           date: payload.selling_date,
-          sold: payload.status === "sold",
+          sold: payload.item_purpose === "for_resale" && payload.status === "sold",
         });
       }
 
@@ -851,6 +854,18 @@ export default function HotWheelsPage() {
 
       // A purchase may be linked to more than one collection item. Keep it while
       // another item still references it; otherwise remove the now-orphaned purchase.
+      if (isResale(row)) {
+        await syncHotWheelsResaleIncome(supabase, {
+          householdId,
+          itemId: row.id,
+          modelName: title,
+          amount: null,
+          account: "",
+          date: null,
+          sold: false,
+        });
+      }
+
       if (row.purchase_id) {
         const hasOtherLinkedItems = data.collection.some(
           (item) => item.id !== row.id && item.purchase_id === row.purchase_id
