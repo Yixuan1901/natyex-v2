@@ -293,6 +293,7 @@ export default function FinancePage() {
   const [amount, setAmount] = useState("");
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [calculatorExpression, setCalculatorExpression] = useState("0");
+  const [calculatorTarget, setCalculatorTarget] = useState<"transaction" | "receivableOwed" | "receivableReceived">("transaction");
   const calculatorPreview = evaluateCalculatorExpression(calculatorExpression);
   const [category, setCategory] = useState("");
   const [paidBy, setPaidBy] = useState("Yi Xuan");
@@ -1144,8 +1145,8 @@ export default function FinancePage() {
           <div style={styles.formGrid}>
             <label style={styles.field}><span style={styles.fieldLabel}>Who Owes Us?</span><input style={styles.input} value={receivablePerson} onChange={(e) => setReceivablePerson(e.target.value)} placeholder="Person name" required /></label>
             <label style={styles.field}><span style={styles.fieldLabel}>Date</span><input style={styles.input} type="date" value={receivableDate} onChange={(e) => setReceivableDate(e.target.value)} required /></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Amount Owed (RM)</span><input style={styles.input} type="number" min="0.01" step="0.01" value={receivableAmount} onChange={(e) => setReceivableAmount(e.target.value)} required /></label>
-            <label style={styles.field}><span style={styles.fieldLabel}>Amount Received (RM)</span><input style={styles.input} type="number" min="0" step="0.01" value={receivableReceived} onChange={(e) => setReceivableReceived(e.target.value)} required /></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount Owed (RM)</span><div style={{ display: "flex", gap: 7 }}><input style={{ ...styles.input, flex: 1, minWidth: 0 }} type="number" min="0.01" step="0.01" value={receivableAmount} onChange={(e) => setReceivableAmount(e.target.value)} required /><button type="button" onClick={() => { setCalculatorTarget("receivableOwed"); setCalculatorExpression("0"); setCalculatorOpen(true); }} style={{ ...styles.cancel, whiteSpace: "nowrap" }}>Calculator</button></div></label>
+            <label style={styles.field}><span style={styles.fieldLabel}>Amount Received (RM)</span><div style={{ display: "flex", gap: 7 }}><input style={{ ...styles.input, flex: 1, minWidth: 0 }} type="number" min="0" step="0.01" value={receivableReceived} onChange={(e) => setReceivableReceived(e.target.value)} required /><button type="button" onClick={() => { setCalculatorTarget("receivableReceived"); setCalculatorExpression("0"); setCalculatorOpen(true); }} style={{ ...styles.cancel, whiteSpace: "nowrap" }}>Calculator</button></div></label>
             <label style={styles.field}><span style={styles.fieldLabel}>Belongs To</span><select style={styles.input} value={receivableOwner} onChange={(e) => setReceivableOwner(e.target.value as FinanceView)}><option value="NATYEX">NATYEX</option><option value="Yi Xuan">Yi Xuan</option><option value="Fer">Fer</option></select></label>
             <label style={{ ...styles.field, gridColumn: "1 / -1" }}><span style={styles.fieldLabel}>Remark</span><input style={styles.input} value={receivableRemark} onChange={(e) => setReceivableRemark(e.target.value)} placeholder="Optional notes" /></label>
           </div>
@@ -1745,9 +1746,9 @@ export default function FinancePage() {
     </div>}
 
     {calculatorOpen && <div onMouseDown={(event) => { if (event.target === event.currentTarget) setCalculatorOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(35, 47, 42, 0.48)", display: "flex", alignItems: "flex-end", justifyContent: "center", padding: 12, paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
-      <div role="dialog" aria-modal="true" aria-label="Expense calculator" style={{ width: "min(420px, 100%)", maxHeight: "82vh", overflowY: "auto", background: "#fff", border: "1px solid #e6e7df", borderRadius: 20, padding: 18, boxShadow: "0 18px 60px rgba(35, 47, 42, 0.24)" }}>
+      <div role="dialog" aria-modal="true" aria-label="Calculator" style={{ width: "min(420px, 100%)", maxHeight: "82vh", overflowY: "auto", background: "#fff", border: "1px solid #e6e7df", borderRadius: 20, padding: 18, boxShadow: "0 18px 60px rgba(35, 47, 42, 0.24)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <div><h3 style={{ fontSize: 16, margin: 0, color: "#34433e" }}>Calculator</h3><p style={{ ...styles.muted, margin: "4px 0 0" }}>Add up your food court purchases</p></div>
+          <div><h3 style={{ fontSize: 16, margin: 0, color: "#34433e" }}>Calculator</h3><p style={{ ...styles.muted, margin: "4px 0 0" }}>Calculate an amount, then send it to the selected field.</p></div>
           <button type="button" aria-label="Close calculator" onClick={() => setCalculatorOpen(false)} style={{ border: "1px solid #e6e7df", background: "#fff", color: "#68776f", borderRadius: 9, width: 38, height: 38, fontSize: 21, cursor: "pointer" }}>×</button>
         </div>
         <div style={{ background: "#f7f8f5", borderRadius: 12, padding: "14px 16px", marginBottom: 14, textAlign: "right", minHeight: 76, display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden" }}>
@@ -1777,7 +1778,7 @@ export default function FinancePage() {
         </div>
         <div style={{ display: "flex", gap: 9, marginTop: 14 }}>
           <button type="button" onClick={() => setCalculatorExpression("0")} style={{ ...styles.cancel, flex: 1, minHeight: 48 }}>Clear</button>
-          <button type="button" disabled={calculatorPreview === null || calculatorPreview <= 0} onClick={() => { if (calculatorPreview !== null && calculatorPreview > 0) { setAmount(calculatorPreview.toFixed(2)); setCalculatorOpen(false); } }} style={{ ...styles.submit, flex: 2, minHeight: 48, opacity: calculatorPreview === null || calculatorPreview <= 0 ? 0.5 : 1 }}>Use Amount</button>
+          <button type="button" disabled={calculatorPreview === null || calculatorPreview < 0 || (calculatorTarget !== "transaction" && calculatorPreview <= 0)} onClick={() => { if (calculatorPreview !== null && calculatorPreview >= 0) { const value = calculatorPreview.toFixed(2); if (calculatorTarget === "receivableOwed") setReceivableAmount(value); else if (calculatorTarget === "receivableReceived") setReceivableReceived(value); else setAmount(value); setCalculatorOpen(false); } }} style={{ ...styles.submit, flex: 2, minHeight: 48, opacity: calculatorPreview === null || calculatorPreview < 0 || (calculatorTarget !== "transaction" && calculatorPreview <= 0) ? 0.5 : 1 }}>Use Amount</button>
         </div>
       </div>
     </div>}
