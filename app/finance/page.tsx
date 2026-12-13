@@ -397,8 +397,7 @@ export default function FinancePage() {
         .select("id, payment_date, amount, account, paid_by, remark, course:mbts_courses(course_name)")
         .eq("household_id", householdId);
       if (!mbtsRowsError && mbtsRows) {
-        mbtsLinkedTransactions = mbtsRows.map((row: any) => {
-          const course = Array.isArray(row.course) ? row.course[0] : row.course;
+        mbtsLinkedTransactions = mbtsRows.map((row: any) => {          const course = Array.isArray(row.course) ? row.course[0] : row.course;
           const courseName = course?.course_name || "Course";
           const shortId = Number.parseInt(String(row.id).replace(/-/g, "").slice(0, 8), 16) || 1;
           const owner = row.paid_by === "Yi Xuan" || row.paid_by === "Fer" ? row.paid_by : "NATYEX";
@@ -776,6 +775,16 @@ export default function FinancePage() {
     setTransactions((current) => [newTransaction, ...current]);
   }
 
+  function undoFixedExpensePayment(fixedItemId: string, paymentId: number) {
+    const payment = transactions.find((transaction) =>
+      transaction.id === paymentId && transaction.fixedItemId === fixedItemId
+    );
+    if (!payment) return;
+    if (!window.confirm("Undo this fixed expense payment? The transaction will be removed and the account balance restored.")) return;
+    setBalances((current) => applyTransactionBalance(current, payment, -1));
+    setTransactions((current) => current.filter((transaction) => transaction.id !== paymentId));
+  }
+
   function saveBudget(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const numericAmount = Number(budgetAmount);
@@ -797,8 +806,7 @@ export default function FinancePage() {
     if (editModal === "budget") setEditModal(null);
   }
   function deleteBudget(id: number) {
-    if (!window.confirm("Delete this budget category?")) return;
-    setBudgets((current) => current.filter((item) => item.id !== id));
+    if (!window.confirm("Delete this budget category?")) return;    setBudgets((current) => current.filter((item) => item.id !== id));
     if (editingBudgetId === id) cancelBudgetEdit();
   }
   function saveBalance(name: string) {
@@ -1197,8 +1205,7 @@ export default function FinancePage() {
         </div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 680 }}>
-            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>
-            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={7} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={7} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
               accountFilteredTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
                 <td style={styles.td}>{item.category}</td>
@@ -1233,7 +1240,10 @@ export default function FinancePage() {
               <td style={{ ...styles.td, minWidth: 150 }}><select aria-label={item.name + " account"} style={styles.compactInput} value={item.account} onChange={(e) => updateFixedExpense(item.id, "account", e.target.value)}><option value="">Choose account</option>{accounts.map((name) => <option key={name} value={name}>{name}</option>)}</select></td>
               <td style={{ ...styles.td, minWidth: 140 }}><input aria-label={item.name + " payment date"} style={styles.compactInput} type="date" value={paymentDate} disabled={paid || filterMonth !== localToday().slice(0, 7)} onChange={(e) => setFixedPaymentDates((current) => ({ ...current, [item.id]: e.target.value }))} /></td>
               <td style={styles.td}><span style={{ color: paid ? "#718b83" : "#a0aaa3", fontWeight: 600 }}>{paid ? `Paid · ${paidTransaction?.date || "Recorded"}` : "Unpaid"}</span></td>
-              <td style={styles.td}><button type="button" disabled={!canMarkPaid} style={{ ...styles.submit, opacity: canMarkPaid ? 1 : 0.45, cursor: canMarkPaid ? "pointer" : "not-allowed", whiteSpace: "nowrap" }} onClick={() => markFixedExpensePaid(item.id)}>{paid ? "Paid ✓" : "✓ Mark as Paid"}</button></td>
+              <td style={styles.td}><div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 7 }}>
+                <button type="button" disabled={!canMarkPaid} style={{ ...styles.submit, opacity: canMarkPaid ? 1 : 0.45, cursor: canMarkPaid ? "pointer" : "not-allowed", whiteSpace: "nowrap" }} onClick={() => markFixedExpensePaid(item.id)}>{paid ? "Paid ✓" : "✓ Mark as Paid"}</button>
+                {paidTransaction && <button type="button" onClick={() => undoFixedExpensePayment(item.id, paidTransaction.id)} style={{ border: "1px solid #e6e7df", borderRadius: 8, padding: "7px 10px", background: "#fff", color: "#a56c62", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>↶ Undo Payment</button>}
+              </div></td>
             </tr>;
           })}</tbody>
         </table></div>
@@ -1597,8 +1607,7 @@ export default function FinancePage() {
           <div><h3 style={{ fontSize: 15, margin: "0 0 5px" }}>Repayment Records</h3><p style={{ ...styles.muted, margin: 0 }}>Record each monthly repayment separately from Finance transactions.</p></div>
           <button type="button" style={styles.submit} onClick={() => { resetRepaymentForm(); setEditModal("repayment"); }}>+ Add Repayment</button>
         </div>
-        <div style={{ ...styles.metricGrid, marginTop: 16 }}>
-          <div style={styles.metricCard}><div style={styles.metricLabel}>Total Repayments</div><div style={styles.metricValue}>RM {money(repaymentTotal)}</div></div>
+        <div style={{ ...styles.metricGrid, marginTop: 16 }}>          <div style={styles.metricCard}><div style={styles.metricLabel}>Total Repayments</div><div style={styles.metricValue}>RM {money(repaymentTotal)}</div></div>
           <div style={styles.metricCard}><div style={styles.metricLabel}>Extra Payments Recorded</div><div style={styles.metricValue}>RM {money(extraTotal)}</div></div>
         </div>
         <div style={{ marginTop: 18 }}>
