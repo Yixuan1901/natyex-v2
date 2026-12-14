@@ -806,7 +806,26 @@ export default function FinancePage() {
     if (editModal === "budget") setEditModal(null);
   }
   function deleteBudget(id: number) {
-    if (!window.confirm("Delete this budget category?")) return;    setBudgets((current) => current.filter((item) => item.id !== id));
+    const budget = budgets.find((item) => item.id === id);
+    if (!budget) return;
+    const linkedTransactions = transactions.filter((item) =>
+      item.type === "Expense" && item.category === budget.category
+    );
+    const linkedTotal = linkedTransactions.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const message = linkedTransactions.length > 0
+      ? `Delete the "${budget.category}" budget and all ${linkedTransactions.length} matching expense transaction(s) across all months (RM ${money(linkedTotal)})? Account balances will be restored.`
+      : `Delete the "${budget.category}" budget? No matching expense transactions were found.`;
+    if (!window.confirm(message)) return;
+
+    if (linkedTransactions.length > 0) {
+      setBalances((current) => linkedTransactions.reduce(
+        (next, transaction) => applyTransactionBalance(next, transaction, -1),
+        current
+      ));
+      const linkedIds = new Set(linkedTransactions.map((item) => item.id));
+      setTransactions((current) => current.filter((item) => !linkedIds.has(item.id)));
+    }
+    setBudgets((current) => current.filter((item) => item.id !== id));
     if (editingBudgetId === id) cancelBudgetEdit();
   }
   function saveBalance(name: string) {
