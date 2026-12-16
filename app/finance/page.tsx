@@ -1224,16 +1224,16 @@ export default function FinancePage() {
         </div>
         <div style={{ ...styles.tableWrap, marginTop: 18 }}>
           <table style={{ ...styles.table, minWidth: 680 }}>
-            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Remark", "Actions"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={7} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
+            <thead><tr>{["Date", "Type", "Amount (RM)", "Category", "Account / Transfer", "Actions", "Remark"].map((heading) => <th key={heading} style={styles.th}>{heading}</th>)}</tr></thead>            <tbody>{accountFilteredTransactions.length === 0 ? <tr><td colSpan={7} style={{ ...styles.td, textAlign: "center", padding: 28 }}>No transactions found for this account and month.</td></tr> :
               accountFilteredTransactions.map((item) => <tr key={item.id}>
                 <td style={styles.td}>{item.date}</td><td style={styles.td}>{item.type}</td><td style={styles.td}>{money(item.amount)}</td>
                 <td style={styles.td}>{item.category}</td>
                 <td style={styles.td}>{item.type === "Transfer" ? `${item.fromAccount} → ${item.toAccount}` : item.account || "—"}</td>
-                <td style={styles.td}>{item.remark || "—"}</td>
-                <td style={styles.td}><div style={{ display: "flex", gap: 10 }}>
+                <td style={styles.td}><div style={{ display: "flex", gap: 10, whiteSpace: "nowrap" }}>
                   {item.mbtsPaymentId ? <span style={{ color: "#8a938d", fontSize: 11 }}>Managed in MBTS</span> : <><button type="button" onClick={() => editTransaction(item)} style={{ border: 0, background: "transparent", color: "#526d61", cursor: "pointer" }}>Edit</button>
                   <button type="button" onClick={() => deleteTransaction(item.id)} style={{ border: 0, background: "transparent", color: "#a56c62", cursor: "pointer" }}>Delete</button></>}
                 </div></td>
+                <td style={styles.td}>{item.remark || "—"}</td>
               </tr>)}
             </tbody>
           </table>
