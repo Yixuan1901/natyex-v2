@@ -81,7 +81,7 @@ const accountTabs: AccountTab[] = ["Savings", "Savings Goals", "Fixed Deposit"];
 const accounts = [
   "PBB (Fer)", "CIMB (Fer)", "PBB (YX)", "HLB (YX)", "Maybank (YX)",
   "RHB (YX)", "HLB (Dad)", "TNG Wallet (Fer)", "TNG Wallet (YX)",
-  "BigPay", "Versa", "Cash",
+  "BigPay", "Versa", "Shopee (YX)", "Cash",
 ];
 const bankAccounts = ["PBB (YX)", "HLB (YX)", "Maybank (YX)", "RHB (YX)", "HLB (Dad)", "PBB (Fer)", "CIMB (Fer)"];
 const walletAccounts = accounts.filter((name) => !bankAccounts.includes(name));
