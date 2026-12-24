@@ -36,7 +36,33 @@ export default function NotesRecords() {
   const db=createClient();
   const {data:row,error:e}=await db.from("notes_records_workspace").select("data,updated_at").eq("household_id",household).maybeSingle();
   if(e){setError(e.message);return;}
-  if(row){setData({...empty,...row.data});setStamp(row.updated_at);}
+  if(row){
+   const loaded={...empty,...row.data};
+   const normalized:Leave[]=[];
+   for(const item of loaded.leaves){
+    const whole=Math.floor(item.days);
+    const fraction=Number((item.days-whole).toFixed(2));
+    if(item.days<=1){normalized.push(item);continue;}
+    const start=new Date(item.date+"T12:00:00");
+    for(let i=0;i<whole;i++){
+     const date=new Date(start);date.setDate(start.getDate()+i);
+     const dateText=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+     normalized.push({...item,id:i===0?item.id:uid(),date:dateText,days:1});
+    }
+    if(fraction){
+     const date=new Date(start);date.setDate(start.getDate()+whole);
+     const dateText=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+     normalized.push({...item,id:uid(),date:dateText,days:fraction});
+    }
+   }
+   const next={...loaded,leaves:normalized};
+   setData(next);setStamp(row.updated_at);
+   if(normalized.length!==loaded.leaves.length||normalized.some((item,i)=>item.id!==loaded.leaves[i]?.id||item.date!==loaded.leaves[i]?.date||item.days!==loaded.leaves[i]?.days)){
+    const updated_at=new Date().toISOString();
+    const {data:saved,error:saveError}=await db.from("notes_records_workspace").update({data:next,updated_at}).eq("household_id",household).eq("updated_at",row.updated_at).select("updated_at").maybeSingle();
+    if(saveError)setError(saveError.message);else if(saved)setStamp(saved.updated_at);
+   }
+  }
   setReady(true);
  }
  useEffect(()=>{void load();},[]);
