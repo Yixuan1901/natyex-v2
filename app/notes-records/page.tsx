@@ -54,7 +54,7 @@ export default function NotesRecords() {
   const active=leaves.filter(item=>item.status!=="Cancelled");
   const wanted=new Set(active.map(item=>markerPrefix+item.id));
   for(const row of existing||[]){
-   const marker=String(row.description||"").split("\n")[0];
+   const marker=String(row.notes||"").split("\n")[0];
    if(!wanted.has(marker)){
     const {error}=await db.from("calendar_events").delete().eq("id",row.id);
     if(error)throw error;
