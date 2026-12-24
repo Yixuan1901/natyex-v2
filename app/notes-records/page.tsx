@@ -40,6 +40,56 @@ export default function NotesRecords() {
   setReady(true);
  }
  useEffect(()=>{void load();},[]);
+ async function syncLeaveCalendar(leaves:Leave[]){
+  const db=createClient();
+  const {data:{user}}=await db.auth.getUser();
+  const markerPrefix="NATYEX_LEAVE:";
+  const {data:existing,error:readError}=await db.from("calendar_events")
+   .select("id,description")
+   .eq("household_id",household)
+   .eq("calendar_owner","fer")
+   .like("description","NATYEX_LEAVE:%");
+  if(readError)throw readError;
+  const existingByMarker=new Map((existing||[]).map((row:any)=>[String(row.description||"").split("\\n")[0],row]));
+  const active=leaves.filter(item=>item.status!=="Cancelled");
+  const wanted=new Set(active.map(item=>markerPrefix+item.id));
+  for(const row of existing||[]){
+   const marker=String(row.description||"").split("\\n")[0];
+   if(!wanted.has(marker)){
+    const {error}=await db.from("calendar_events").delete().eq("id",row.id);
+    if(error)throw error;
+   }
+  }
+  for(const item of active){
+   const marker=markerPrefix+item.id;
+   const row={
+    household_id:household,
+    title:"Fer · Annual Leave",
+    description:marker+(item.remark?"\\n"+item.remark:""),
+    event_type:"Personal",
+    start_date:item.date,
+    end_date:null,
+    start_time:null,
+    end_time:null,
+    is_all_day:true,
+    calendar_owner:"fer",
+    event_scope:"personal",
+    belongs_to:"d012b3db-15c7-4719-a65e-7a349be031aa",
+    recurrence_series_id:null,
+    recurrence_frequency:null,
+    recurrence_interval:1,
+    recurrence_end_date:null,
+    recurrence_instance_date:null,
+    status:"active",
+    created_by:user?.id||null,
+   };
+   const found=existingByMarker.get(marker) as any;
+   const result=found
+    ? await db.from("calendar_events").update(row).eq("id",found.id)
+    : await db.from("calendar_events").insert(row);
+   if(result.error)throw result.error;
+  }
+ }
  async function save(next:Data){
   if(busy||!ready)return false;
   setBusy(true);setError("");
@@ -52,7 +102,7 @@ export default function NotesRecords() {
   }
   setBusy(false);
   if(result.error||!result.data){setError(result.error?.message||"记录已在其他设备更新，请重新加载后再编辑。");return false;}
-  setData(next);setStamp(result.data.updated_at);setMode(null);setEditing(null);return true;
+  setData(next);setStamp(result.data.updated_at);setMode(null);setEditing(null);\n  try{await syncLeaveCalendar(next.leaves);}catch(calendarError:any){setError("Annual Leave saved, but Calendar sync failed: "+(calendarError?.message||"Unknown error"));}\n  return true;
  }
  const current=data.years.find(x=>x.year===year)||{year,entitlement:0,carry:0,extra:0};
  const leaves=data.leaves.filter(x=>x.date.startsWith(String(year)+"-")).sort((a,b)=>a.date.localeCompare(b.date));
