@@ -62,7 +62,27 @@ export default function NotesRecords() {
  function openSettings(){setSettings({...current});setMode("settings");}
  function openLeave(item?:Leave){setLeave(item||{id:"",date:year+"-01-01",days:1,status:"Taken",remark:""});setEditing(item?.id||null);setMode("leave");}
  function openNote(item?:Note){setNote(item||{id:"",category:"General",title:"",body:"",date:""});setEditing(item?.id||null);setMode("note");}
- async function saveLeave(){if(!leave.date||leave.days<=0)return;const item={...leave,id:editing||uid()};await save({...data,leaves:[...data.leaves.filter(x=>x.id!==item.id),item]});}
+ async function saveLeave(){
+  if(!leave.date||leave.days<=0)return;
+  const wholeDays=Math.floor(leave.days);
+  const fraction=Number((leave.days-wholeDays).toFixed(2));
+  const entries:Leave[]=[];
+  const start=new Date(leave.date+"T12:00:00");
+  for(let i=0;i<wholeDays;i++){
+   const date=new Date(start);
+   date.setDate(start.getDate()+i);
+   const dateText=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+   entries.push({ ...leave,id:editing&&wholeDays===1&&!fraction?editing:uid(),date:dateText,days:1 });
+  }
+  if(fraction){
+   const date=new Date(start);
+   date.setDate(start.getDate()+wholeDays);
+   const dateText=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+   entries.push({ ...leave,id:editing&&!wholeDays?editing:uid(),date:dateText,days:fraction });
+  }
+  const replaced=editing?data.leaves.filter(x=>x.id!==editing):data.leaves;
+  await save({...data,leaves:[...replaced,...entries]});
+ }
  async function saveNote(){if(!note.title.trim()||!note.category.trim())return;const item={...note,title:note.title.trim(),category:note.category.trim(),id:editing||uid()};await save({...data,notes:[...data.notes.filter(x=>x.id!==item.id),item]});}
  const categories=Array.from(new Set(data.notes.map(n=>n.category))).sort();
  return <main style={{maxWidth:1100,margin:"auto",padding:20,color:"#34433b",fontFamily:"inherit"}}>
