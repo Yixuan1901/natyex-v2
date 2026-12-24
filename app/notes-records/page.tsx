@@ -45,12 +45,12 @@ export default function NotesRecords() {
   const {data:{user}}=await db.auth.getUser();
   const markerPrefix="NATYEX_LEAVE:";
   const {data:existing,error:readError}=await db.from("calendar_events")
-   .select("id,description")
+   .select("id,notes")
    .eq("household_id",household)
    .eq("calendar_owner","fer")
-   .like("description","NATYEX_LEAVE:%");
+   .like("notes","NATYEX_LEAVE:%");
   if(readError)throw readError;
-  const existingByMarker=new Map((existing||[]).map((row:any)=>[String(row.description||"").split("\\n")[0],row]));
+  const existingByMarker=new Map((existing||[]).map((row:any)=>[String(row.notes||"").split("\\n")[0],row]));
   const active=leaves.filter(item=>item.status!=="Cancelled");
   const wanted=new Set(active.map(item=>markerPrefix+item.id));
   for(const row of existing||[]){
@@ -65,7 +65,7 @@ export default function NotesRecords() {
    const row={
     household_id:household,
     title:"Fer · Annual Leave",
-    description:marker+(item.remark?"\\n"+item.remark:""),
+    description:item.remark||null,\n    notes:marker,
     event_type:"Personal",
     start_date:item.date,
     end_date:null,
