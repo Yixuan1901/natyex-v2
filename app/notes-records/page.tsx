@@ -16,6 +16,7 @@ const btn = {border:"none",borderRadius:10,padding:"10px 16px",background:"#7c8b
 const secondaryBtn = {border:"1px solid #e2e6df",borderRadius:10,padding:"8px 12px",background:"#fff",color:"#526157",fontFamily:"inherit",fontWeight:600,cursor:"pointer"};
 const dashboardLink = {display:"inline-flex",alignItems:"center",gap:8,padding:"9px 15px",borderRadius:10,border:"1px solid #dfe5d8",background:"#edf0e7",color:"#657451",fontSize:13,fontWeight:600,textDecoration:"none"};
 const modalOverlay = {position:"fixed" as const,inset:0,zIndex:1000,background:"rgba(45,53,46,0.48)",display:"flex",alignItems:"center",justifyContent:"center",padding:16};
+const yearNavButton = {width:34,height:34,display:"inline-flex",alignItems:"center",justifyContent:"center",border:"1px solid #e2e6df",borderRadius:10,background:"#fff",color:"#657451",fontSize:20,cursor:"pointer"};
 const modalCard = {width:"100%",maxWidth:520,maxHeight:"90vh",overflowY:"auto" as const,background:"#fff",borderRadius:18,padding:24,boxShadow:"0 20px 60px rgba(0,0,0,0.2)",margin:0};
 export default function NotesRecords() {
  const [data,setData]=useState<Data>(empty);
@@ -73,7 +74,7 @@ export default function NotesRecords() {
  {!ready?<p>Loading records…</p>:<>
  {tab==="Annual Leave"?<>
  <section className="settings-card" style={panel}>
- <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}><h2>Fer · Annual Leave</h2><button style={btn} onClick={()=>setYear(year-1)}>‹</button><strong>{year}</strong><button style={btn} onClick={()=>setYear(year+1)}>›</button><button style={btn} onClick={openSettings}>Year Settings</button></div>
+ <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><h2 style={{margin:0}}>Fer · Annual Leave</h2><div style={{display:"flex",alignItems:"center",gap:8}}><div style={{display:"flex",alignItems:"center",gap:5,padding:4,border:"1px solid #e6e9e1",borderRadius:12,background:"#f8f9f6"}}><button type="button" aria-label="Previous year" style={yearNavButton} onClick={()=>setYear(year-1)}>‹</button><strong style={{minWidth:48,textAlign:"center",fontSize:15}}>{year}</strong><button type="button" aria-label="Next year" style={yearNavButton} onClick={()=>setYear(year+1)}>›</button></div><button type="button" style={secondaryBtn} onClick={openSettings}>Year Settings</button></div></div>
  <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12,marginTop:16}}>
  {[["Total Leave",total],["Used",taken]].map(([label,value])=><div key={label} style={{background:"#edf0e7",padding:"18px 16px",borderRadius:12}}><small style={{color:"#657451",fontWeight:600}}>{label}</small><div style={{fontSize:30,fontWeight:700,color:"#657451",marginTop:4}}>{value}</div></div>)}
  </div></section>
@@ -84,7 +85,7 @@ export default function NotesRecords() {
  <section style={panel}><h2>Notes</h2><button style={btn} onClick={()=>openNote()}>+ Add Note</button> <select style={{...field,width:"auto"}} value={filter} onChange={e=>setFilter(e.target.value)}><option>All</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
  {data.notes.filter(n=>filter==="All"||n.category===filter).map(n=><article key={n.id} style={{borderBottom:"1px solid #ddd",padding:"12px 0"}}><small>{n.category} {n.date&&" · "+n.date}</small><h3>{n.title}</h3><p style={{whiteSpace:"pre-wrap"}}>{n.body}</p><button style={btn} onClick={()=>openNote(n)}>Edit</button> <button style={btn} onClick={()=>{if(confirm("Delete this note?"))void save({...data,notes:data.notes.filter(x=>x.id!==n.id)});}}>Delete</button></article>)}
  {!data.notes.length&&<p>No notes yet.</p>}</section></>}
- {mode&&<div style={mode==="settings"?modalOverlay:{}}><section style={{...panel,...(mode==="settings"?modalCard:{})}}><h2>{mode==="settings"?"Year Settings":mode==="leave"?"Leave Record":"Note"}</h2>
+ {mode&&<div style={mode==="settings"||mode==="leave"?modalOverlay:{}}><section style={{...panel,...(mode==="settings"||mode==="leave"?modalCard:{})}}><h2>{mode==="settings"?"Year Settings":mode==="leave"?"Leave Record":"Note"}</h2>
  <form onSubmit={e=>{e.preventDefault();if(mode==="leave")void saveLeave();else if(mode==="note")void saveNote();else void save({...data,years:[...data.years.filter(y=>y.year!==year),settings]});}} style={{display:"grid",gap:12}}>
  {mode==="settings"?<><strong>{year}</strong>{(["entitlement","carry","extra"] as const).map(k=><label key={k}>{k}<input style={field} type="number" step="0.5" min={k==="extra"?undefined:0} required value={settings[k]} onChange={e=>setSettings({...settings,[k]:Number(e.target.value)})}/></label>)}</>:mode==="leave"?<>
  <label>Date<input style={field} type="date" required value={leave.date} onChange={e=>setLeave({...leave,date:e.target.value})}/></label>
