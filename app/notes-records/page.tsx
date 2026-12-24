@@ -10,9 +10,9 @@ const empty:Data = { notes:[], years:[], leaves:[] };
 const household = "f78251f9-0f56-4b91-8477-cab4ea0d2862";
 const nowYear = () => new Date().getFullYear();
 const uid = () => crypto.randomUUID();
-const field = {padding:"9px 12px",border:"1px solid #d5d9d3",borderRadius:8,background:"#fff",color:"#28362f",font:"inherit",width:"100%",boxSizing:"border-box" as const};
-const panel = {background:"#fff",border:"1px solid #dce1d8",borderRadius:16,padding:20,marginBottom:16};
-const btn = {padding:"9px 15px",borderRadius:9,border:"1px solid #cbd5ca",background:"#edf3eb",color:"#34463a",cursor:"pointer",font:"inherit"};
+const field = {width:"100%",boxSizing:"border-box" as const,padding:"11px 13px",border:"1px solid #e2e6df",borderRadius:10,background:"#fff",color:"#45534b",fontFamily:"inherit",fontSize:14};
+const panel = {background:"#fff",border:"1px solid #e6e7df",borderRadius:16,padding:20,marginBottom:16};
+const btn = {border:"1px solid #e2e6df",borderRadius:10,padding:"10px 16px",background:"#7c8b65",color:"#fff",fontFamily:"inherit",fontWeight:600,cursor:"pointer"};
 export default function NotesRecords() {
  const [data,setData]=useState<Data>(empty);
  const [ready,setReady]=useState(false);
@@ -64,14 +64,14 @@ export default function NotesRecords() {
  <a href="/" style={{color:"inherit"}}>← Dashboard</a>
  <h1>Notes & Records</h1>
  <p>Personal notes and structured records</p>
- <div style={{display:"flex",gap:8,marginBottom:20}}>{(["Annual Leave","Notes"] as const).map(t=><button key={t} style={{...btn,background:tab===t?"#718b83":"#fff",color:tab===t?"white":"#34463a"}} onClick={()=>{setTab(t);setMode(null);}}>{t}</button>)}</div>
+ <div style={{display:"flex",gap:8,marginBottom:20}}>{(["Annual Leave","Notes"] as const).map(t=><button key={t} style={{...btn,background:tab===t?"#7c8b65":"#fff",color:tab===t?"white":"#526157"}} onClick={()=>{setTab(t);setMode(null);}}>{t}</button>)}</div>
  {error&&<p role="alert" style={{color:"#a33"}}>{error} <button style={btn} onClick={()=>{setMode(null);void load();}}>Reload</button></p>}
  {!ready?<p>Loading records…</p>:<>
  {tab==="Annual Leave"?<>
- <section style={panel}>
+ <section className="settings-card" style={panel}>
  <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}><h2>Fer · Annual Leave</h2><button style={btn} onClick={()=>setYear(year-1)}>‹</button><strong>{year}</strong><button style={btn} onClick={()=>setYear(year+1)}>›</button><button style={btn} onClick={openSettings}>Year Settings</button></div>
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:10}}>
- {[["Entitlement",current.entitlement],["Carry Forward",current.carry],["Extra",current.extra],["Total",total],["Taken",taken],["Upcoming",upcoming],["Remaining",total-taken],["After Upcoming",total-taken-upcoming]].map(([label,value])=><div key={label} style={{background:"#f1f5ee",padding:12,borderRadius:10}}><small>{label}</small><div style={{fontSize:23,fontWeight:700}}>{value}</div></div>)}
+ {[["Entitlement",current.entitlement],["Carry Forward",current.carry],["Extra",current.extra],["Total",total],["Taken",taken],["Upcoming",upcoming],["Remaining",total-taken],["After Upcoming",total-taken-upcoming]].map(([label,value])=><div key={label} style={{background:"#edf0e7",padding:12,borderRadius:10}}><small>{label}</small><div style={{fontSize:23,fontWeight:700,color:"#7c8b65"}}>{value}</div></div>)}
  </div></section>
  <section style={panel}><h2>Leave Records</h2><button style={btn} onClick={()=>openLeave()}>+ Add Leave</button>
  {leaves.length===0&&<p>No leave records for this year.</p>}
