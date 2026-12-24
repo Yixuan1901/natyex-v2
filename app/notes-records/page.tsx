@@ -76,7 +76,7 @@ export default function NotesRecords() {
  <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}><h2>Fer · Annual Leave</h2><button style={btn} onClick={()=>setYear(year-1)}>‹</button><strong>{year}</strong><button style={btn} onClick={()=>setYear(year+1)}>›</button><button style={btn} onClick={openSettings}>Year Settings</button></div>
  <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12,marginTop:16}}>
  {[["Total Leave",total],["Used",taken]].map(([label,value])=><div key={label} style={{background:"#edf0e7",padding:"18px 16px",borderRadius:12}}><small style={{color:"#657451",fontWeight:600}}>{label}</small><div style={{fontSize:30,fontWeight:700,color:"#657451",marginTop:4}}>{value}</div></div>)}
- </div></div></section>
+ </div></section>
  <section style={panel}><h2>Leave Records</h2><button style={btn} onClick={()=>openLeave()}>+ Add Leave</button>
  {leaves.length===0&&<p>No leave records for this year.</p>}
  {leaves.map(x=><div key={x.id} style={{padding:"12px 0",borderBottom:"1px solid #ddd",display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><span style={{flex:1}}>{x.date} · {x.days} day(s) · {x.status} {x.remark&&" · "+x.remark}</span><button style={btn} onClick={()=>openLeave(x)}>Edit</button><button style={btn} onClick={()=>{if(confirm("Delete this leave record?"))void save({...data,leaves:data.leaves.filter(y=>y.id!==x.id)});}}>Delete</button></div>)}
