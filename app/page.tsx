@@ -55,6 +55,13 @@ const modules = [
     theme: "mbts",
   },
   {
+    name: "Notes & Records",
+    description: "Personal notes, annual leave and other records",
+    icon: "📝",
+    href: "/notes-records",
+    theme: "household",
+  },
+  {
     name: "Travel",
     description: "Plan and organise your trips",
     icon: "✈️",
