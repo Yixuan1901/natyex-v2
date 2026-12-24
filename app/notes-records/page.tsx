@@ -50,11 +50,11 @@ export default function NotesRecords() {
    .eq("calendar_owner","fer")
    .like("notes","NATYEX_LEAVE:%");
   if(readError)throw readError;
-  const existingByMarker=new Map((existing||[]).map((row:any)=>[String(row.notes||"").split("\\n")[0],row]));
+  const existingByMarker=new Map((existing||[]).map((row:any)=>[String(row.notes||"").split("\n")[0],row]));
   const active=leaves.filter(item=>item.status!=="Cancelled");
   const wanted=new Set(active.map(item=>markerPrefix+item.id));
   for(const row of existing||[]){
-   const marker=String(row.description||"").split("\\n")[0];
+   const marker=String(row.description||"").split("\n")[0];
    if(!wanted.has(marker)){
     const {error}=await db.from("calendar_events").delete().eq("id",row.id);
     if(error)throw error;
@@ -65,7 +65,8 @@ export default function NotesRecords() {
    const row={
     household_id:household,
     title:"Fer · Annual Leave",
-    description:item.remark||null,\n    notes:marker,
+    description:item.remark||null,
+    notes:marker,
     event_type:"Personal",
     start_date:item.date,
     end_date:null,
@@ -102,7 +103,9 @@ export default function NotesRecords() {
   }
   setBusy(false);
   if(result.error||!result.data){setError(result.error?.message||"记录已在其他设备更新，请重新加载后再编辑。");return false;}
-  setData(next);setStamp(result.data.updated_at);setMode(null);setEditing(null);\n  try{await syncLeaveCalendar(next.leaves);}catch(calendarError:any){setError("Annual Leave saved, but Calendar sync failed: "+(calendarError?.message||"Unknown error"));}\n  return true;
+  setData(next);setStamp(result.data.updated_at);setMode(null);setEditing(null);
+  try{await syncLeaveCalendar(next.leaves);}catch(calendarError:any){setError("Annual Leave saved, but Calendar sync failed: "+(calendarError?.message||"Unknown error"));}
+  return true;
  }
  const current=data.years.find(x=>x.year===year)||{year,entitlement:0,carry:0,extra:0};
  const leaves=data.leaves.filter(x=>x.date.startsWith(String(year)+"-")).sort((a,b)=>a.date.localeCompare(b.date));
