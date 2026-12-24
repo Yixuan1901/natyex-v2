@@ -1,0 +1,99 @@
+"use client";
+import { useEffect, useState } from "react";
+import { createClient } from "../../lib/supabase/client";
+
+type Note = { id:string; category:string; title:string; body:string; date:string };
+type Year = { year:number; entitlement:number; carry:number; extra:number };
+type Leave = { id:string; date:string; days:number; status:"Taken"|"Upcoming"|"Cancelled"; remark:string };
+type Data = { notes:Note[]; years:Year[]; leaves:Leave[] };
+const empty:Data = { notes:[], years:[], leaves:[] };
+const household = "f78251f9-0f56-4b91-8477-cab4ea0d2862";
+const nowYear = () => new Date().getFullYear();
+const uid = () => crypto.randomUUID();
+const field = {padding:"9px 12px",border:"1px solid #d5d9d3",borderRadius:8,background:"#fff",color:"#28362f",font:"inherit",width:"100%",boxSizing:"border-box" as const};
+const panel = {background:"#fff",border:"1px solid #dce1d8",borderRadius:16,padding:20,marginBottom:16};
+const btn = {padding:"9px 15px",borderRadius:9,border:"1px solid #cbd5ca",background:"#edf3eb",color:"#34463a",cursor:"pointer",font:"inherit"};
+export default function NotesRecords() {
+ const [data,setData]=useState<Data>(empty);
+ const [ready,setReady]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [stamp,setStamp]=useState<string|null>(null);
+ const [tab,setTab]=useState<"Annual Leave"|"Notes">("Annual Leave");
+ const [year,setYear]=useState(nowYear());
+ const [editing,setEditing]=useState<string|null>(null);
+ const [note,setNote]=useState<Note>({id:"",category:"General",title:"",body:"",date:""});
+ const [leave,setLeave]=useState<Leave>({id:"",date:"",days:1,status:"Taken",remark:""});
+ const [settings,setSettings]=useState<Year>({year:nowYear(),entitlement:0,carry:0,extra:0});
+ const [mode,setMode]=useState<"note"|"leave"|"settings"|null>(null);
+ const [filter,setFilter]=useState("All");
+ async function load(){
+  const db=createClient();
+  const {data:row,error:e}=await db.from("notes_records_workspace").select("data,updated_at").eq("household_id",household).maybeSingle();
+  if(e){setError(e.message);return;}
+  if(row){setData({...empty,...row.data});setStamp(row.updated_at);}
+  setReady(true);
+ }
+ useEffect(()=>{void load();},[]);
+ async function save(next:Data){
+  if(busy||!ready)return false;
+  setBusy(true);setError("");
+  const db=createClient(); const updated_at=new Date().toISOString();
+  let result;
+  if(stamp){
+   result=await db.from("notes_records_workspace").update({data:next,updated_at}).eq("household_id",household).eq("updated_at",stamp).select("updated_at").maybeSingle();
+  }else{
+   result=await db.from("notes_records_workspace").insert({household_id:household,data:next,updated_at}).select("updated_at").single();
+  }
+  setBusy(false);
+  if(result.error||!result.data){setError(result.error?.message||"记录已在其他设备更新，请重新加载后再编辑。");return false;}
+  setData(next);setStamp(result.data.updated_at);setMode(null);setEditing(null);return true;
+ }
+ const current=data.years.find(x=>x.year===year)||{year,entitlement:0,carry:0,extra:0};
+ const leaves=data.leaves.filter(x=>x.date.startsWith(String(year)+"-")).sort((a,b)=>a.date.localeCompare(b.date));
+ const taken=leaves.filter(x=>x.status==="Taken").reduce((s,x)=>s+x.days,0);
+ const upcoming=leaves.filter(x=>x.status==="Upcoming").reduce((s,x)=>s+x.days,0);
+ const total=current.entitlement+current.carry+current.extra;
+ function openSettings(){setSettings({...current});setMode("settings");}
+ function openLeave(item?:Leave){setLeave(item||{id:"",date:year+"-01-01",days:1,status:"Taken",remark:""});setEditing(item?.id||null);setMode("leave");}
+ function openNote(item?:Note){setNote(item||{id:"",category:"General",title:"",body:"",date:""});setEditing(item?.id||null);setMode("note");}
+ async function saveLeave(){if(!leave.date||leave.days<=0)return;const item={...leave,id:editing||uid()};await save({...data,leaves:[...data.leaves.filter(x=>x.id!==item.id),item]});}
+ async function saveNote(){if(!note.title.trim()||!note.category.trim())return;const item={...note,title:note.title.trim(),category:note.category.trim(),id:editing||uid()};await save({...data,notes:[...data.notes.filter(x=>x.id!==item.id),item]});}
+ const categories=Array.from(new Set(data.notes.map(n=>n.category))).sort();
+ return <main style={{maxWidth:1100,margin:"auto",padding:20,color:"#34433b",fontFamily:"inherit"}}>
+ <a href="/" style={{color:"inherit"}}>← Dashboard</a>
+ <h1>Notes & Records</h1>
+ <p>Personal notes and structured records</p>
+ <div style={{display:"flex",gap:8,marginBottom:20}}>{(["Annual Leave","Notes"] as const).map(t=><button key={t} style={{...btn,background:tab===t?"#718b83":"#fff",color:tab===t?"white":"#34463a"}} onClick={()=>{setTab(t);setMode(null);}}>{t}</button>)}</div>
+ {error&&<p role="alert" style={{color:"#a33"}}>{error} <button style={btn} onClick={()=>{setMode(null);void load();}}>Reload</button></p>}
+ {!ready?<p>Loading records…</p>:<>
+ {tab==="Annual Leave"?<>
+ <section style={panel}>
+ <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}><h2>Fer · Annual Leave</h2><button style={btn} onClick={()=>setYear(year-1)}>‹</button><strong>{year}</strong><button style={btn} onClick={()=>setYear(year+1)}>›</button><button style={btn} onClick={openSettings}>Year Settings</button></div>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:10}}>
+ {[["Entitlement",current.entitlement],["Carry Forward",current.carry],["Extra",current.extra],["Total",total],["Taken",taken],["Upcoming",upcoming],["Remaining",total-taken],["After Upcoming",total-taken-upcoming]].map(([label,value])=><div key={label} style={{background:"#f1f5ee",padding:12,borderRadius:10}}><small>{label}</small><div style={{fontSize:23,fontWeight:700}}>{value}</div></div>)}
+ </div></section>
+ <section style={panel}><h2>Leave Records</h2><button style={btn} onClick={()=>openLeave()}>+ Add Leave</button>
+ {leaves.length===0&&<p>No leave records for this year.</p>}
+ {leaves.map(x=><div key={x.id} style={{padding:"12px 0",borderBottom:"1px solid #ddd",display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><span style={{flex:1}}>{x.date} · {x.days} day(s) · {x.status} {x.remark&&" · "+x.remark}</span><button style={btn} onClick={()=>openLeave(x)}>Edit</button><button style={btn} onClick={()=>{if(confirm("Delete this leave record?"))void save({...data,leaves:data.leaves.filter(y=>y.id!==x.id)});}}>Delete</button></div>)}
+ </section></>:<>
+ <section style={panel}><h2>Notes</h2><button style={btn} onClick={()=>openNote()}>+ Add Note</button> <select style={{...field,width:"auto"}} value={filter} onChange={e=>setFilter(e.target.value)}><option>All</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
+ {data.notes.filter(n=>filter==="All"||n.category===filter).map(n=><article key={n.id} style={{borderBottom:"1px solid #ddd",padding:"12px 0"}}><small>{n.category} {n.date&&" · "+n.date}</small><h3>{n.title}</h3><p style={{whiteSpace:"pre-wrap"}}>{n.body}</p><button style={btn} onClick={()=>openNote(n)}>Edit</button> <button style={btn} onClick={()=>{if(confirm("Delete this note?"))void save({...data,notes:data.notes.filter(x=>x.id!==n.id)});}}>Delete</button></article>)}
+ {!data.notes.length&&<p>No notes yet.</p>}</section></>}
+ {mode&&<section style={panel}><h2>{mode==="settings"?"Year Settings":mode==="leave"?"Leave Record":"Note"}</h2>
+ <form onSubmit={e=>{e.preventDefault();if(mode==="leave")void saveLeave();else if(mode==="note")void saveNote();else void save({...data,years:[...data.years.filter(y=>y.year!==year),settings]});}} style={{display:"grid",gap:12}}>
+ {mode==="settings"?<><strong>{year}</strong>{(["entitlement","carry","extra"] as const).map(k=><label key={k}>{k}<input style={field} type="number" step="0.5" min={k==="extra"?undefined:0} required value={settings[k]} onChange={e=>setSettings({...settings,[k]:Number(e.target.value)})}/></label>)}</>:mode==="leave"?<>
+ <label>Date<input style={field} type="date" required value={leave.date} onChange={e=>setLeave({...leave,date:e.target.value})}/></label>
+ <label>Days<input style={field} type="number" min="0.5" step="0.5" required value={leave.days} onChange={e=>setLeave({...leave,days:Number(e.target.value)})}/></label>
+ <label>Status<select style={field} value={leave.status} onChange={e=>setLeave({...leave,status:e.target.value as Leave["status"]})}><option>Taken</option><option>Upcoming</option><option>Cancelled</option></select></label>
+ <label>Remark<input style={field} value={leave.remark} onChange={e=>setLeave({...leave,remark:e.target.value})}/></label>
+ </>:<>
+ <label>Category<input style={field} required list="note-categories" value={note.category} onChange={e=>setNote({...note,category:e.target.value})}/><datalist id="note-categories">{categories.map(c=><option key={c} value={c}/>)}</datalist></label>
+ <label>Title<input style={field} required value={note.title} onChange={e=>setNote({...note,title:e.target.value})}/></label>
+ <label>Date (optional)<input style={field} type="date" value={note.date} onChange={e=>setNote({...note,date:e.target.value})}/></label>
+ <label>Record<textarea style={field} rows={5} value={note.body} onChange={e=>setNote({...note,body:e.target.value})}/></label></>}
+ <div><button style={btn} disabled={busy} type="submit">Save</button> <button style={btn} type="button" onClick={()=>setMode(null)}>Cancel</button></div>
+ </form></section>}
+ </>}
+ </main>;
+}
